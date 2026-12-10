@@ -1,0 +1,4274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GeminiCode</title>
+  <style>
+    :root {
+      --bg-canvas: #09090b;
+      --bg-sidebar: #0c0c0f;
+      --bg-shell: #111115;
+      --bg-surface: #15151a;
+      --bg-elevated: #1b1b22;
+      --bg-hover: #22222b;
+      --bg-user: #1a1b22;
+      --border: rgba(255, 255, 255, 0.075);
+      --border-strong: rgba(255, 255, 255, 0.14);
+      --border-focus: rgba(122, 168, 255, 0.45);
+      --inner-shine: inset 0 1px 0 rgba(255, 255, 255, 0.045);
+
+      --text: #ececf1;
+      --text-secondary: #a1a1aa;
+      --text-muted: #71717a;
+
+      --accent: #7aa8ff;
+      --accent-soft: rgba(122, 168, 255, 0.12);
+      --emerald: #34d399;
+      --emerald-soft: rgba(52, 211, 153, 0.12);
+      --amber: #f59e0b;
+      --amber-soft: rgba(245, 158, 11, 0.12);
+      --rose: #f87171;
+      --rose-soft: rgba(248, 113, 113, 0.12);
+      --violet: #c084fc;
+      --violet-soft: rgba(192, 132, 252, 0.12);
+
+      --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+      --font-mono: "JetBrains Mono", "SF Mono", Menlo, Consolas, monospace;
+      --ease: cubic-bezier(0.2, 0, 0, 1);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      height: 100%;
+      background: var(--bg-canvas);
+      color: var(--text);
+      font-family: var(--font-sans);
+      font-size: 14px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+      overflow: hidden;
+    }
+
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.1); border-radius: 99px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.2); }
+
+    svg { display: block; flex-shrink: 0; }
+
+    .app {
+      display: flex;
+      height: 100vh;
+      width: 100vw;
+      overflow: hidden;
+      position: relative;
+    }
+
+    /* ================= SIDEBAR ================= */
+    .sidebar {
+      width: 274px;
+      min-width: 274px;
+      background: var(--bg-sidebar);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      transition: margin-left 180ms var(--ease), opacity 180ms var(--ease);
+      z-index: 20;
+    }
+    .sidebar.collapsed {
+      margin-left: -274px;
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .sidebar-top {
+      height: 52px;
+      padding: 0 12px 0 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--border);
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      font-weight: 600;
+      font-size: 14px;
+      letter-spacing: -0.02em;
+      color: #fafafa;
+    }
+    .brand-mark {
+      width: 24px;
+      height: 24px;
+      border-radius: 7px;
+      background: linear-gradient(145deg, #272730, #16161c);
+      border: 1px solid var(--border-strong);
+      box-shadow: var(--inner-shine);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--accent);
+    }
+    .top-actions { display: flex; align-items: center; gap: 4px; }
+
+    .icon-btn {
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-secondary);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 120ms var(--ease), color 120ms var(--ease), border-color 120ms var(--ease);
+    }
+    .icon-btn:hover { background: var(--bg-elevated); color: var(--text); border-color: var(--border); }
+    .icon-btn.active { background: var(--accent-soft); color: var(--accent); border-color: rgba(122,168,255,0.28); }
+    .icon-btn.danger:hover { background: var(--rose-soft); color: var(--rose); border-color: rgba(248,113,113,0.25); }
+
+    .btn-new-chat {
+      margin: 10px 12px 6px;
+      height: 34px;
+      border-radius: 9px;
+      border: 1px solid var(--border-strong);
+      background: linear-gradient(180deg, #1d1d25 0%, #16161c 100%);
+      box-shadow: var(--inner-shine);
+      color: #f4f4f5;
+      font-family: var(--font-sans);
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 10px 0 11px;
+      transition: background 120ms var(--ease), border-color 120ms var(--ease);
+    }
+    .btn-new-chat:hover { background: #23232d; border-color: rgba(255,255,255,0.2); }
+    .btn-new-chat-left { display: flex; align-items: center; gap: 7px; }
+    .kbd {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--text-muted);
+      background: rgba(255,255,255,0.05);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: 1px 5px;
+      line-height: 1.4;
+    }
+
+    /* Sidebar Section Labels */
+    .section-head {
+      padding: 10px 14px 6px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 10.5px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+    }
+    .section-actions { display: flex; align-items: center; gap: 2px; }
+    .ghost-xs {
+      height: 22px;
+      padding: 0 7px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--bg-surface);
+      color: var(--text-secondary);
+      font-size: 11px;
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      transition: all 120ms var(--ease);
+    }
+    .ghost-xs:hover { background: var(--bg-elevated); color: var(--text); border-color: var(--border-strong); }
+
+    /* Gmail Accounts Switcher */
+    .accounts-section {
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--border);
+    }
+    .add-acct-drawer {
+      display: none;
+      margin: 2px 12px 8px;
+      padding: 9px;
+      border-radius: 10px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-strong);
+      flex-direction: column;
+      gap: 7px;
+    }
+    .add-acct-drawer.open { display: flex; }
+    .field-input {
+      width: 100%;
+      height: 30px;
+      background: var(--bg-canvas);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 0 9px;
+      color: var(--text);
+      font-family: var(--font-sans);
+      font-size: 12px;
+      outline: none;
+      transition: border-color 120ms var(--ease);
+    }
+    .field-input:focus { border-color: var(--border-focus); }
+    .field-input.mono { font-family: var(--font-mono); font-size: 11.5px; }
+    .drawer-btns { display: flex; gap: 6px; }
+    .btn-solid-sm {
+      flex: 1;
+      height: 27px;
+      border-radius: 7px;
+      border: none;
+      background: #ececf1;
+      color: #09090b;
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity 120ms var(--ease);
+    }
+    .btn-solid-sm:hover { opacity: 0.9; }
+    .btn-ghost-sm {
+      height: 27px;
+      padding: 0 10px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 11.5px;
+      cursor: pointer;
+    }
+    .btn-ghost-sm:hover { background: var(--bg-elevated); color: var(--text); }
+
+    .account-list {
+      padding: 0 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      max-height: 185px;
+      overflow-y: auto;
+    }
+    .account-card {
+      position: relative;
+      padding: 7px 8px;
+      border-radius: 9px;
+      border: 1px solid transparent;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      cursor: pointer;
+      transition: background 120ms var(--ease), border-color 120ms var(--ease);
+    }
+    .account-card:hover { background: var(--bg-surface); }
+    .account-card.active {
+      background: var(--bg-elevated);
+      border-color: var(--border-strong);
+      box-shadow: var(--inner-shine);
+    }
+    .account-card.active::before {
+      content: "";
+      position: absolute;
+      left: -1px;
+      top: 9px;
+      bottom: 9px;
+      width: 2.5px;
+      border-radius: 0 3px 3px 0;
+      background: var(--accent);
+    }
+    .acct-avatar {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+      font-weight: 600;
+      flex-shrink: 0;
+      position: relative;
+      border: 1px solid rgba(255,255,255,0.1);
+    }
+    .acct-status-dot {
+      position: absolute;
+      right: -2px;
+      bottom: -2px;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      border: 1.5px solid var(--bg-sidebar);
+      background: var(--text-muted);
+    }
+    .acct-status-dot.ok { background: var(--emerald); }
+    .acct-status-dot.warn { background: var(--amber); }
+    .acct-meta { flex: 1; min-width: 0; }
+    .acct-row-top {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .acct-email {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .tier-badge {
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      font-weight: 600;
+      padding: 1px 5px;
+      border-radius: 4px;
+      letter-spacing: 0.03em;
+      flex-shrink: 0;
+      text-transform: uppercase;
+    }
+    .tier-badge.ultra { background: var(--violet-soft); color: var(--violet); border: 1px solid rgba(192,132,252,0.25); }
+    .tier-badge.pro { background: var(--accent-soft); color: var(--accent); border: 1px solid rgba(122,168,255,0.25); }
+    .tier-badge.free { background: rgba(255,255,255,0.06); color: var(--text-secondary); }
+    .acct-sub {
+      font-size: 10.5px;
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      margin-top: 1px;
+    }
+    .acct-hover-actions {
+      position: absolute;
+      right: 6px;
+      top: 50%;
+      transform: translateY(-50%);
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      padding: 2px 3px 2px 10px;
+      border-radius: 7px;
+      background: linear-gradient(90deg, rgba(27,27,34,0) 0%, #1b1b22 24%, #1b1b22 100%);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 120ms var(--ease);
+    }
+    .account-card:hover .acct-hover-actions {
+      opacity: 1;
+      pointer-events: auto;
+    }
+    .mini-btn {
+      width: 22px;
+      height: 22px;
+      border-radius: 5px;
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .mini-btn:hover { background: var(--bg-hover); color: var(--text); }
+    .mini-btn.del:hover { color: var(--rose); background: var(--rose-soft); }
+
+    /* Chats Search + List */
+    .chats-search-wrap {
+      padding: 8px 12px 4px;
+      position: relative;
+    }
+    .chats-search-icon {
+      position: absolute;
+      left: 21px;
+      top: 15px;
+      color: var(--text-muted);
+      pointer-events: none;
+    }
+    .chats-search {
+      width: 100%;
+      height: 28px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 0 8px 0 28px;
+      color: var(--text);
+      font-size: 12px;
+      outline: none;
+    }
+    .chats-search:focus { border-color: var(--border-strong); }
+    .chats-search::placeholder { color: var(--text-muted); }
+
+    .chat-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 4px 10px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .chat-empty-note {
+      padding: 18px 10px;
+      text-align: center;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+    .chat-item {
+      height: 34px;
+      padding: 0 8px 0 10px;
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      cursor: pointer;
+      color: var(--text-secondary);
+      font-size: 12.5px;
+      border: 1px solid transparent;
+      transition: background 110ms var(--ease), color 110ms var(--ease);
+    }
+    .chat-item:hover { background: var(--bg-surface); color: var(--text); }
+    .chat-item.active {
+      background: var(--bg-elevated);
+      color: #fafafa;
+      font-weight: 500;
+      border-color: var(--border);
+    }
+    .chat-item-title {
+      flex: 1;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .chat-item-del {
+      opacity: 0;
+      width: 22px;
+      height: 22px;
+      border-radius: 5px;
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .chat-item:hover .chat-item-del { opacity: 1; }
+    .chat-item-del:hover { background: var(--rose-soft); color: var(--rose); }
+
+    /* Sidebar Bottom Workspace Dock */
+    .sidebar-dock {
+      padding: 10px 12px 12px;
+      border-top: 1px solid var(--border);
+      background: rgba(255,255,255,0.01);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .ws-pill {
+      padding: 7px 9px;
+      border-radius: 9px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      transition: border-color 120ms var(--ease);
+    }
+    .ws-pill:hover { border-color: var(--border-strong); }
+    .ws-info { flex: 1; min-width: 0; }
+    .ws-kicker {
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+    }
+    .ws-path-display {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--text);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .ws-edit-row {
+      display: none;
+      gap: 5px;
+      align-items: center;
+    }
+    .ws-edit-row.open { display: flex; }
+
+    .dock-actions {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 5px;
+    }
+    .dock-btn {
+      height: 29px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--bg-surface);
+      color: var(--text-secondary);
+      font-size: 11px;
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      transition: all 120ms var(--ease);
+    }
+    .dock-btn:hover { background: var(--bg-elevated); color: var(--text); border-color: var(--border-strong); }
+    .dock-btn.active { background: var(--accent-soft); color: var(--accent); border-color: rgba(122,168,255,0.3); }
+
+    /* ================= MAIN WORKSPACE ================= */
+    .main {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      container-type: inline-size;
+      container-name: main;
+      display: flex;
+      flex-direction: column;
+      background: var(--bg-canvas);
+      position: relative;
+    }
+
+    /* Streamlined Single-Row Header */
+    .topbar {
+      height: 52px;
+      padding: 0 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-shrink: 0;
+      background: rgba(9, 9, 11, 0.85);
+      backdrop-filter: blur(12px);
+    }
+    .topbar-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+    .chat-header-title {
+      font-size: 13.5px;
+      font-weight: 500;
+      color: var(--text);
+      max-width: 340px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      padding: 3px 6px;
+      border-radius: 6px;
+      cursor: text;
+    }
+    .chat-header-title:hover { background: var(--bg-surface); }
+    .chat-header-title-input {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-focus);
+      color: var(--text);
+      font-size: 13.5px;
+      font-weight: 500;
+      padding: 3px 8px;
+      border-radius: 6px;
+      outline: none;
+      width: 260px;
+    }
+
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 1;
+      min-width: 0;
+    }
+    .topbar-right > * { flex-shrink: 0; }
+    /* The chat column narrows when the in-app browser is open: collapse chips to icons
+       instead of letting them spill under the browser pane. */
+    @container main (max-width: 1080px) {
+      #engineSwitchBtn { display: none; }
+      #engineStatusChip .chip-text { display: none; }
+      #engineStatusChip { padding: 0 9px; }
+    }
+    @container main (max-width: 860px) {
+      .topbar-right .chip-text { display: none; }
+      .topbar-right .status-chip, .topbar-right .cmd-k-btn { padding: 0 9px; }
+      #liveServerLabel { max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .chat-header-title { max-width: 180px; }
+    }
+    @container main (max-width: 600px) {
+      #liveServerChip { display: none !important; }
+      .chat-header-title { max-width: 120px; }
+    }
+    .kill-btn {
+      height: 28px;
+      padding: 0 11px;
+      border-radius: 99px;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: #fff;
+      background: #dc2626;
+      border: 1px solid #ef4444;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.18), 0 0 0 0 rgba(220,38,38,0.5);
+      cursor: pointer;
+      transition: background 120ms var(--ease), transform 90ms var(--ease);
+    }
+    .kill-btn:hover { background: #b91c1c; }
+    .kill-btn:active:not(:disabled) { transform: scale(0.96); }
+    .kill-btn:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(239,68,68,0.45); }
+    .kill-btn:disabled { opacity: 0.6; cursor: progress; }
+    @container main (max-width: 860px) { .kill-btn { padding: 0 9px; } }
+    .status-chip {
+      height: 28px;
+      padding: 0 10px;
+      border-radius: 99px;
+      border: 1px solid var(--border);
+      background: var(--bg-surface);
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      cursor: pointer;
+      transition: border-color 120ms var(--ease), background 120ms var(--ease);
+    }
+    .status-chip:hover { border-color: var(--border-strong); background: var(--bg-elevated); color: var(--text); }
+    .pulse-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--amber);
+    }
+    .pulse-dot.ok {
+      background: var(--emerald);
+      box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.16);
+    }
+    .pulse-dot.err { background: var(--rose); }
+
+    .cmd-k-btn {
+      height: 28px;
+      padding: 0 9px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--bg-surface);
+      color: var(--text-secondary);
+      font-size: 11.5px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .cmd-k-btn:hover { background: var(--bg-elevated); color: var(--text); border-color: var(--border-strong); }
+
+    /* ================= MESSAGES STREAM ================= */
+    .messages-scroll {
+      flex: 1;
+      overflow-y: auto;
+      padding: 28px 24px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 22px;
+      scroll-behavior: smooth;
+    }
+
+    /* Empty Hero */
+    .hero {
+      margin: auto;
+      width: 100%;
+      max-width: 660px;
+      padding: 20px 0 32px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 18px;
+    }
+    .hero-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 4px 11px;
+      border-radius: 99px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      font-family: var(--font-mono);
+    }
+    .hero h1 {
+      font-size: 28px;
+      font-weight: 600;
+      letter-spacing: -0.03em;
+      color: #fafafa;
+      line-height: 1.2;
+    }
+    .hero p {
+      font-size: 13.5px;
+      color: var(--text-secondary);
+      max-width: 480px;
+      line-height: 1.6;
+    }
+    .starter-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      width: 100%;
+      margin-top: 6px;
+    }
+    .starter-card {
+      text-align: left;
+      padding: 13px 14px;
+      border-radius: 12px;
+      background: var(--bg-shell);
+      border: 1px solid var(--border);
+      box-shadow: var(--inner-shine);
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      transition: transform 130ms var(--ease), border-color 130ms var(--ease), background 130ms var(--ease);
+    }
+    .starter-card:hover {
+      background: var(--bg-surface);
+      border-color: var(--border-strong);
+      transform: translateY(-1px);
+    }
+    .starter-icon { color: var(--accent); margin-bottom: 2px; }
+    .starter-title { font-size: 12.5px; font-weight: 600; color: var(--text); }
+    .starter-desc { font-size: 11.5px; color: var(--text-muted); line-height: 1.45; }
+
+    /* Message Rows */
+    .msg-row {
+      width: 100%;
+      max-width: 780px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+    }
+    .msg-row.user { align-items: flex-end; }
+    .msg-row.assistant { align-items: flex-start; }
+
+    .user-bubble-wrap {
+      max-width: 82%;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 6px;
+    }
+    .user-bubble {
+      background: var(--bg-user);
+      border: 1px solid var(--border-strong);
+      box-shadow: var(--inner-shine);
+      border-radius: 16px 16px 4px 16px;
+      padding: 11px 15px;
+      font-size: 14px;
+      line-height: 1.55;
+      color: #f4f4f5;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .msg-attachments {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 6px;
+    }
+    .msg-att-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 8px;
+      border-radius: 8px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-strong);
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      font-family: var(--font-mono);
+    }
+    .msg-att-thumb {
+      width: 34px;
+      height: 34px;
+      object-fit: cover;
+      border-radius: 5px;
+      border: 1px solid var(--border);
+    }
+
+    .user-edit-box {
+      width: min(640px, 85vw);
+      background: var(--bg-surface);
+      border: 1px solid var(--border-focus);
+      border-radius: 14px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .user-edit-ta {
+      width: 100%;
+      min-height: 68px;
+      background: transparent;
+      border: none;
+      color: var(--text);
+      font-family: var(--font-sans);
+      font-size: 13.5px;
+      line-height: 1.5;
+      resize: vertical;
+      outline: none;
+    }
+    .user-edit-footer {
+      display: flex;
+      justify-content: flex-end;
+      gap: 6px;
+    }
+
+    .msg-actions {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      opacity: 0;
+      transition: opacity 130ms var(--ease);
+      margin-top: 2px;
+      position: relative;
+    }
+    .msg-row:hover .msg-actions,
+    .msg-row:focus-within .msg-actions,
+    .msg-actions.pinned { opacity: 1; }
+
+    .action-chip {
+      height: 26px;
+      padding: 0 8px;
+      border-radius: 6px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-muted);
+      font-size: 11.5px;
+      font-family: var(--font-sans);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: all 110ms var(--ease);
+    }
+    .action-chip:hover {
+      background: var(--bg-surface);
+      border-color: var(--border);
+      color: var(--text);
+    }
+
+    /* Assistant Message */
+    .assistant-card {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .assistant-header {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 11.5px;
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+    }
+    .assistant-dot {
+      width: 18px;
+      height: 18px;
+      border-radius: 6px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--accent);
+    }
+    .streaming-pulse {
+      display: inline-block;
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--accent);
+      animation: pulse 1.1s infinite ease-in-out;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 0.3; transform: scale(0.85); }
+      50% { opacity: 1; transform: scale(1.15); }
+    }
+
+    /* Collapsible Thought Process Drawer */
+    .thought-drawer {
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--bg-shell);
+      overflow: hidden;
+    }
+    .thought-summary {
+      padding: 7px 11px;
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      user-select: none;
+    }
+    .thought-summary:hover { background: var(--bg-surface); color: var(--text); }
+    .thought-body {
+      display: none;
+      padding: 10px 12px;
+      border-top: 1px solid var(--border);
+      font-size: 12.5px;
+      line-height: 1.6;
+      color: var(--text-muted);
+      white-space: pre-wrap;
+      max-height: 260px;
+      overflow-y: auto;
+    }
+    .thought-drawer.open .thought-body { display: block; }
+
+    /* Prose & Markdown */
+    .prose {
+      font-size: 14.5px;
+      line-height: 1.7;
+      color: var(--text);
+      word-break: break-word;
+    }
+    .prose p { margin: 0 0 11px; }
+    .prose p:last-child { margin-bottom: 0; }
+    .prose h1, .prose h2, .prose h3, .prose h4 {
+      color: #fafafa;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      margin: 18px 0 8px;
+      line-height: 1.3;
+    }
+    .prose h1 { font-size: 19px; }
+    .prose h2 { font-size: 16.5px; }
+    .prose h3 { font-size: 15px; }
+    .prose ul, .prose ol { padding-left: 20px; margin: 8px 0 12px; }
+    .prose li { margin: 4px 0; }
+    .prose blockquote {
+      border-left: 2.5px solid var(--border-strong);
+      padding-left: 12px;
+      color: var(--text-secondary);
+      margin: 10px 0;
+    }
+    .prose hr { border: none; border-top: 1px solid var(--border); margin: 16px 0; }
+    .prose a { color: var(--accent); text-decoration: none; }
+    .prose a:hover { text-decoration: underline; }
+    .prose code.inline-code {
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      background: rgba(255, 255, 255, 0.065);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      padding: 1.5px 5.5px;
+      border-radius: 5px;
+      color: #e4e4e7;
+    }
+    .prose table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 12px 0;
+      font-size: 13px;
+    }
+    .prose th, .prose td {
+      border: 1px solid var(--border);
+      padding: 7px 10px;
+      text-align: left;
+    }
+    .prose th { background: var(--bg-surface); font-weight: 600; color: #fafafa; }
+
+    /* Code Blocks with Header + Copy + Syntax Colors */
+    .code-block {
+      margin: 12px 0;
+      border-radius: 11px;
+      border: 1px solid var(--border);
+      background: #0d0d11;
+      overflow: hidden;
+    }
+    .code-header {
+      height: 32px;
+      padding: 0 10px 0 13px;
+      background: #131319;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+    .code-copy-btn {
+      height: 22px;
+      padding: 0 8px;
+      border-radius: 5px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-secondary);
+      font-family: var(--font-sans);
+      font-size: 11px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .code-copy-btn:hover { background: var(--bg-elevated); color: var(--text); border-color: var(--border); }
+    .code-block pre {
+      padding: 13px 15px;
+      overflow-x: auto;
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      line-height: 1.6;
+      color: #e4e4e7;
+      margin: 0;
+    }
+    .tok-kw { color: #c084fc; }
+    .tok-str { color: #86efac; }
+    .tok-num { color: #fbbf24; }
+    .tok-cmt { color: #636373; font-style: italic; }
+
+    /* OpenCode Tool Execution Card */
+    /* ===== Work log: plan, file writes, verifier runs and repairs folded into one quiet line ===== */
+    .work-log { width: 100%; }
+    .work-log > summary {
+      list-style: none;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      height: 28px;
+      padding: 0 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg-surface);
+      color: var(--text-secondary);
+      font-size: 12px;
+      user-select: none;
+      transition: background 120ms var(--ease), color 120ms var(--ease);
+    }
+    .work-log > summary::-webkit-details-marker { display: none; }
+    .work-log > summary:hover { color: var(--text); background: var(--bg-shell); }
+    .work-log > summary:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--border-focus); }
+    .work-log > summary .wl-chev { transition: transform 160ms var(--ease); display: inline-flex; }
+    .work-log[open] > summary .wl-chev { transform: rotate(90deg); }
+    .work-log .wl-count { font-family: var(--font-mono); font-size: 11px; color: var(--text-muted); }
+    .work-log .wl-bad { color: var(--red, #f87171); font-family: var(--font-mono); font-size: 11px; }
+    .work-log .wl-live { width: 6px; height: 6px; border-radius: 99px; background: var(--accent); animation: devPulse 900ms ease-in-out infinite; }
+    .work-log:not(.running) .wl-live { display: none; }
+    .work-log .wl-body { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; padding-left: 10px; border-left: 1px solid var(--border); }
+    .wl-plan { font-size: 12px; color: var(--text-secondary); padding: 6px 2px; }
+    .wl-plan b { color: var(--text); font-weight: 600; }
+    .wl-plan ul { margin: 6px 0 0 16px; padding: 0; }
+    .wl-plan li { margin: 2px 0; }
+    .wl-plan code { font-family: var(--font-mono); font-size: 11px; color: var(--text); }
+    .preview-shot { max-height: 170px; object-fit: cover; object-position: top; width: 100%; }
+    .tool-card {
+      width: 100%;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--bg-shell);
+      overflow: hidden;
+      font-family: var(--font-mono);
+      font-size: 12px;
+    }
+    .tool-card.err { border-color: rgba(248, 113, 113, 0.35); }
+    .tool-head {
+      padding: 8px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      cursor: pointer;
+      color: var(--text-secondary);
+      user-select: none;
+    }
+    .tool-head:hover { background: var(--bg-surface); color: var(--text); }
+    .tool-head-left { display: flex; align-items: center; gap: 8px; }
+    .tool-status-pill {
+      font-size: 10.5px;
+      padding: 1px 7px;
+      border-radius: 99px;
+      background: var(--emerald-soft);
+      color: var(--emerald);
+    }
+    .tool-card.err .tool-status-pill { background: var(--rose-soft); color: var(--rose); }
+    .tool-body {
+      padding: 10px 12px;
+      border-top: 1px solid var(--border);
+      white-space: pre-wrap;
+      max-height: 280px;
+      overflow-y: auto;
+      color: var(--text-secondary);
+      line-height: 1.55;
+      background: #0b0b0e;
+    }
+    .diff-add { color: #4ade80; background: rgba(74, 222, 128, 0.08); display: block; }
+    .diff-del { color: #f87171; background: rgba(248, 113, 113, 0.08); display: block; }
+
+    /* Floating Popovers (Models, Thinking, Retry Menu) */
+    .popover {
+      position: fixed;
+      min-width: 240px;
+      max-width: 310px;
+      background: #141419;
+      border: 1px solid var(--border-strong);
+      border-radius: 12px;
+      padding: 5px;
+      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.62), var(--inner-shine);
+      z-index: 900;
+      display: none;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .popover.open { display: flex; }
+    .pop-section-label {
+      padding: 5px 9px 3px;
+      font-size: 10px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+    }
+    .pop-divider { height: 1px; background: var(--border); margin: 4px 5px; }
+    .pop-item {
+      padding: 7px 9px;
+      border-radius: 8px;
+      border: none;
+      background: transparent;
+      color: var(--text);
+      font-family: var(--font-sans);
+      font-size: 12.5px;
+      text-align: left;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      transition: background 100ms var(--ease);
+    }
+    .pop-item:hover:not(:disabled) { background: var(--bg-elevated); }
+    .pop-item:disabled { opacity: 0.45; cursor: not-allowed; }
+    .pop-item-main { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+    .pop-item-title { font-weight: 500; display: flex; align-items: center; gap: 6px; }
+    .pop-item-sub { font-size: 11px; color: var(--text-muted); }
+    .pop-badge {
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+    .pop-badge.warn { background: var(--amber-soft); color: var(--amber); }
+
+    /* ================= NESTED DOUBLE-SHELL COMPOSER (NIXTIO-INSPIRED) ================= */
+    .composer-wrap {
+      padding: 8px 24px 18px;
+      flex-shrink: 0;
+    }
+    .composer-shell {
+      max-width: 780px;
+      margin: 0 auto;
+      background: var(--bg-shell);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 5px;
+      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.38);
+      transition: border-color 150ms var(--ease);
+    }
+    .composer-shell.drag-over {
+      border-color: var(--accent);
+      background: rgba(122, 168, 255, 0.06);
+    }
+    .composer-status-strip {
+      height: 28px;
+      padding: 0 11px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 11.5px;
+      color: var(--text-muted);
+      overflow: hidden;
+    }
+    .strip-left {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      min-width: 0;
+      flex: 1 1 auto;
+      overflow: hidden;
+    }
+    .strip-email {
+      color: var(--text-secondary);
+      font-weight: 500;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      flex-shrink: 1;
+    }
+    #stripModeText {
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .strip-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      min-width: 0;
+      flex-shrink: 0;
+    }
+    #stripWorkspaceHint {
+      max-width: 210px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      display: inline-block;
+    }
+
+    .composer-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-strong);
+      box-shadow: var(--inner-shine);
+      border-radius: 15px;
+      padding: 10px 12px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      transition: border-color 140ms var(--ease);
+    }
+    .composer-card:focus-within { border-color: rgba(255, 255, 255, 0.22); }
+
+    .staged-attachments {
+      display: none;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .staged-attachments.has-items { display: flex; }
+    .staged-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 6px 4px 7px;
+      border-radius: 8px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-strong);
+      font-size: 11.5px;
+      color: var(--text);
+      max-width: 220px;
+    }
+    .staged-chip img {
+      width: 24px;
+      height: 24px;
+      object-fit: cover;
+      border-radius: 4px;
+    }
+    .staged-chip span {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-family: var(--font-mono);
+      font-size: 11px;
+    }
+    .staged-chip button {
+      width: 18px;
+      height: 18px;
+      border-radius: 4px;
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .staged-chip button:hover { background: var(--rose-soft); color: var(--rose); }
+
+    textarea#promptInput {
+      width: 100%;
+      background: transparent;
+      border: none;
+      color: var(--text);
+      font-family: var(--font-sans);
+      font-size: 14px;
+      line-height: 1.5;
+      resize: none;
+      min-height: 24px;
+      max-height: 200px;
+      outline: none;
+      padding: 2px;
+    }
+    textarea#promptInput::placeholder { color: var(--text-muted); }
+
+    .composer-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding-top: 2px;
+    }
+    .composer-left {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      flex-wrap: wrap;
+    }
+    .composer-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .pill-trigger {
+      height: 28px;
+      padding: 0 9px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg-elevated);
+      color: var(--text);
+      font-family: var(--font-sans);
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: all 120ms var(--ease);
+    }
+    .pill-trigger:hover { background: var(--bg-hover); border-color: var(--border-strong); }
+
+    .flag-pill {
+      height: 28px;
+      padding: 0 8px;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-muted);
+      font-family: var(--font-sans);
+      font-size: 11.5px;
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: all 120ms var(--ease);
+    }
+    .flag-pill:hover { background: var(--bg-elevated); color: var(--text-secondary); }
+    .flag-pill.on {
+      background: var(--accent-soft);
+      border-color: rgba(122, 168, 255, 0.28);
+      color: var(--accent);
+    }
+
+    /* Segmented Mode Switcher right next to composer input */
+    .mode-seg {
+      display: inline-flex;
+      align-items: center;
+      height: 28px;
+      padding: 2px;
+      border-radius: 9px;
+      background: #0d0d11;
+      border: 1px solid var(--border);
+      gap: 2px;
+    }
+    .mode-seg-btn {
+      height: 22px;
+      padding: 0 8px;
+      border-radius: 6px;
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      font-family: var(--font-sans);
+      font-size: 11.5px;
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      transition: all 120ms var(--ease);
+    }
+    .mode-seg-btn:hover { color: var(--text); }
+    .mode-seg-btn.active {
+      background: var(--bg-elevated);
+      color: #fafafa;
+      box-shadow: var(--inner-shine);
+    }
+    .mode-seg-btn.hyper.active {
+      background: linear-gradient(135deg, rgba(192, 132, 252, 0.22), rgba(122, 168, 255, 0.2));
+      color: #e9d5ff;
+      border: 1px solid rgba(192, 132, 252, 0.36);
+    }
+
+    /* Sidebar Projects Switcher */
+    .projects-section {
+      padding-bottom: 6px;
+      border-bottom: 1px solid var(--border);
+    }
+    .project-list {
+      padding: 0 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      max-height: 128px;
+      overflow-y: auto;
+    }
+    .project-item {
+      height: 30px;
+      padding: 0 8px;
+      border-radius: 7px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 12px;
+      color: var(--text-secondary);
+      cursor: pointer;
+      border: 1px solid transparent;
+    }
+    .project-item:hover { background: var(--bg-surface); color: var(--text); }
+    .project-item.active {
+      background: var(--bg-elevated);
+      color: #fafafa;
+      border-color: var(--border);
+      font-weight: 500;
+    }
+    .project-item-left {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      min-width: 0;
+      flex: 1;
+    }
+    .project-item-name {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    /* Live Hyper-Build Mission Control Card */
+    .mission-card {
+      max-width: 780px;
+      margin: 0 auto 10px;
+      background: #121218;
+      border: 1px solid rgba(192, 132, 252, 0.28);
+      border-radius: 14px;
+      padding: 10px 13px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4), var(--inner-shine);
+      display: none;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .mission-card.open { display: flex; }
+    .mission-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .mission-title-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: #f4f4f5;
+      min-width: 0;
+    }
+    .mission-detail {
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      font-family: var(--font-mono);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .mission-bar-track {
+      height: 4px;
+      width: 100%;
+      border-radius: 99px;
+      background: rgba(255, 255, 255, 0.07);
+      overflow: hidden;
+    }
+    .mission-bar-fill {
+      height: 100%;
+      width: 100%;
+      border-radius: 99px;
+      background: linear-gradient(90deg, var(--accent), var(--violet), var(--emerald));
+      transform-origin: left center;
+      transform: scaleX(0.08);
+      will-change: transform;
+      transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    /* Long chat histories: skip layout/paint for off-screen messages. */
+    .msg-row { content-visibility: auto; contain-intrinsic-size: auto 120px; }
+    .harvest-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      max-height: 64px;
+      overflow-y: auto;
+    }
+    .harvest-chip {
+      height: 22px;
+      padding: 0 7px;
+      border-radius: 6px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      color: var(--emerald);
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .harvest-chip:hover { border-color: var(--border-strong); background: var(--bg-elevated); }
+    .mission-term {
+      display: none;
+      max-height: 120px;
+      overflow-y: auto;
+      background: #09090c;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 9px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-secondary);
+      white-space: pre-wrap;
+    }
+    .mission-term.open { display: block; }
+
+    /* Live Localhost Preview Card in Stream */
+    .preview-card {
+      width: 100%;
+      border-radius: 14px;
+      border: 1px solid rgba(52, 211, 153, 0.32);
+      background: #111217;
+      overflow: hidden;
+      box-shadow: 0 12px 34px rgba(0, 0, 0, 0.38);
+    }
+    .preview-card.warn { border-color: rgba(245, 158, 11, 0.38); }
+    .preview-card-head {
+      padding: 10px 13px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(52, 211, 153, 0.05);
+    }
+    .preview-url-badge {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--emerald);
+      font-weight: 600;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+    }
+    .preview-shot {
+      width: 100%;
+      max-height: 340px;
+      object-fit: cover;
+      object-position: top;
+      display: block;
+      border-bottom: 1px solid var(--border);
+    }
+    .preview-actions {
+      padding: 9px 13px;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      flex-wrap: wrap;
+    }
+
+    /* Context Compaction Pill */
+    .ctx-pill {
+      height: 20px;
+      padding: 0 7px;
+      border-radius: 5px;
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.03);
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .ctx-pill:hover { color: var(--text); border-color: var(--border-strong); background: var(--bg-elevated); }
+
+    /* File Inspector Modal */
+    .file-modal {
+      width: min(860px, 94vw);
+      max-height: 82vh;
+      background: #111116;
+      border: 1px solid var(--border-strong);
+      border-radius: 14px;
+      box-shadow: 0 24px 70px rgba(0, 0, 0, 0.75);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .file-modal-body {
+      display: flex;
+      flex: 1;
+      min-height: 380px;
+      max-height: 72vh;
+      overflow: hidden;
+    }
+    .file-tree-col {
+      width: 240px;
+      border-right: 1px solid var(--border);
+      overflow-y: auto;
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      background: #0d0d11;
+    }
+    .file-code-col {
+      flex: 1;
+      overflow: auto;
+      padding: 14px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      line-height: 1.6;
+      white-space: pre;
+      color: #e4e4e7;
+    }
+
+    .stream-timer {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-muted);
+      display: none;
+    }
+    .stream-timer.active { display: inline; }
+
+    .send-btn {
+      width: 32px;
+      height: 32px;
+      border-radius: 99px;
+      border: none;
+      background: #ececf1;
+      color: #09090b;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 110ms var(--ease), background 120ms var(--ease), opacity 120ms var(--ease);
+      flex-shrink: 0;
+    }
+    .send-btn:hover { background: #ffffff; transform: scale(1.03); }
+    .send-btn:active { transform: scale(0.96); }
+    .send-btn.stop {
+      background: var(--rose-soft);
+      border: 1px solid rgba(248, 113, 113, 0.4);
+      color: var(--rose);
+    }
+
+    /* ================= COMMAND PALETTE (Cmd+K) ================= */
+    .cmd-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.58);
+      backdrop-filter: blur(4px);
+      z-index: 1000;
+      display: none;
+      align-items: flex-start;
+      justify-content: center;
+      padding-top: 14vh;
+    }
+    .cmd-overlay.open { display: flex; }
+    .cmd-modal {
+      width: min(540px, 92vw);
+      background: #131318;
+      border: 1px solid var(--border-strong);
+      border-radius: 14px;
+      box-shadow: 0 24px 70px rgba(0, 0, 0, 0.72), var(--inner-shine);
+      overflow: hidden;
+    }
+    .cmd-input-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border);
+      color: var(--text-muted);
+    }
+    .cmd-input {
+      flex: 1;
+      background: transparent;
+      border: none;
+      color: var(--text);
+      font-size: 14px;
+      font-family: var(--font-sans);
+      outline: none;
+    }
+    .cmd-list {
+      max-height: 340px;
+      overflow-y: auto;
+      padding: 6px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .cmd-item {
+      padding: 8px 10px;
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      cursor: pointer;
+      color: var(--text-secondary);
+      font-size: 13px;
+    }
+    .cmd-item:hover, .cmd-item.selected { background: var(--bg-elevated); color: #fafafa; }
+    .cmd-item-left { display: flex; align-items: center; gap: 9px; }
+    .cmd-cat {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--text-muted);
+    }
+
+    /* ================= TOAST STACK ================= */
+    .toast-stack {
+      position: fixed;
+      right: 18px;
+      bottom: 18px;
+      z-index: 950;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      pointer-events: none;
+      max-width: 380px;
+    }
+    .toast {
+      pointer-events: auto;
+      padding: 10px 13px;
+      border-radius: 10px;
+      background: #16161d;
+      border: 1px solid var(--border-strong);
+      box-shadow: 0 12px 34px rgba(0, 0, 0, 0.55);
+      display: flex;
+      align-items: flex-start;
+      gap: 9px;
+      font-size: 12.5px;
+      color: var(--text);
+      animation: toastIn 160ms var(--ease);
+    }
+    .toast.err { border-color: rgba(248, 113, 113, 0.4); }
+    .toast.ok { border-color: rgba(52, 211, 153, 0.35); }
+    .toast.warn { border-color: rgba(245, 158, 11, 0.35); }
+    .toast-dot { width: 7px; height: 7px; border-radius: 50%; margin-top: 6px; flex-shrink: 0; background: var(--accent); }
+    .toast.err .toast-dot { background: var(--rose); }
+    .toast.ok .toast-dot { background: var(--emerald); }
+    .toast.warn .toast-dot { background: var(--amber); }
+    .toast-msg { flex: 1; line-height: 1.45; }
+    @keyframes toastIn {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    @media (max-width: 820px) {
+      .starter-grid { grid-template-columns: 1fr; }
+    }
+
+    /* ================= IN-WINDOW DEV BROWSER =================
+       Geometry mirrors DEV_PANE_FRACTION / DEV_PANE_MIN_W / DEV_PANE_TOOLBAR_H in main.rs:
+       the native webview is placed exactly under .dev-toolbar inside this column. */
+    .dev-pane {
+      --dev-w: min(max(380px, 46vw), calc(100vw - 320px));
+      display: none;
+      flex: 0 0 var(--dev-w);
+      width: var(--dev-w);
+      flex-direction: column;
+      border-left: 1px solid var(--border);
+      background: var(--bg-sidebar);
+      min-width: 0;
+    }
+    .app.dev-open .dev-pane { display: flex; }
+    .dev-toolbar {
+      height: 52px;
+      flex: 0 0 52px;
+      background: rgba(9, 9, 11, 0.85);
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      padding: 0 8px;
+      border-bottom: 1px solid var(--border);
+      box-shadow: var(--inner-shine);
+    }
+    .dev-toolbar .icon-btn:disabled { opacity: 0.35; cursor: default; background: transparent; border-color: transparent; }
+    .dev-url {
+      flex: 1;
+      min-width: 0;
+      height: 28px;
+      margin: 0 6px;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 0 9px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--bg-canvas);
+      transition: border-color 120ms var(--ease), box-shadow 120ms var(--ease);
+    }
+    .dev-url:focus-within { border-color: var(--border-focus); box-shadow: 0 0 0 3px var(--accent-soft); }
+    .dev-url input {
+      flex: 1;
+      min-width: 0;
+      background: transparent;
+      border: none;
+      outline: none;
+      color: var(--text);
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+    }
+    .dev-url input::placeholder { color: var(--text-muted); }
+    .dev-load-dot {
+      width: 6px; height: 6px; border-radius: 99px; flex: 0 0 6px;
+      background: var(--text-muted);
+      transition: background 160ms var(--ease);
+    }
+    .dev-load-dot.ok { background: var(--emerald); }
+    .dev-load-dot.loading { background: var(--accent); animation: devPulse 900ms ease-in-out infinite; }
+    @keyframes devPulse { 50% { opacity: 0.3; } }
+    .dev-stage {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-muted);
+      font-size: 12px;
+      text-align: center;
+      padding: 24px;
+    }
+    .dev-agent-tag {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--accent);
+      border: 1px solid rgba(122,168,255,0.28);
+      background: var(--accent-soft);
+      border-radius: 5px;
+      padding: 1px 6px;
+      white-space: nowrap;
+      display: none;
+    }
+    .dev-agent-tag.on { display: inline-block; }
+    .icon-btn:focus-visible, .dev-url input:focus-visible { outline: none; }
+    .icon-btn:focus-visible { box-shadow: 0 0 0 2px var(--border-focus); }
+    .icon-btn:active:not(:disabled) { transform: scale(0.94); }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <!-- LEFT SIDEBAR -->
+    <aside id="sidebar" class="sidebar">
+      <div class="sidebar-top">
+        <div class="brand">
+          <div class="brand-mark">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.8a2 2 0 0 0 1.3 1.3L21 12l-5.8 1.9a2 2 0 0 0-1.3 1.3L12 21l-1.9-5.8a2 2 0 0 0-1.3-1.3L3 12l5.8-1.9a2 2 0 0 0 1.3-1.3L12 3z"/></svg>
+          </div>
+          <span>GeminiCode</span>
+        </div>
+        <div class="top-actions">
+          <button class="icon-btn" onclick="openCmdPalette()" title="Command Palette (⌘K)">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 3a3 3 0 0 0-3 3v12a3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3H6a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3V6a3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3h12a3 3 0 0 0 3-3 3 3 0 0 0-3-3z"/></svg>
+          </button>
+          <button class="icon-btn" onclick="toggleSidebar()" title="Collapse Sidebar (⌘B)">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <button class="btn-new-chat" onclick="createNewChat()">
+        <span class="btn-new-chat-left">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+          New Session
+        </span>
+        <span class="kbd">⌘N</span>
+      </button>
+
+      <!-- Gmail Accounts Switcher -->
+      <div class="accounts-section">
+        <div class="section-head">
+          <span>Gmail Accounts</span>
+          <div class="section-actions">
+            <button class="icon-btn" style="width:22px;height:22px" onclick="syncAllAccounts()" title="Auto-detect & sync all Gmail accounts in background">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
+            </button>
+            <button class="ghost-xs" onclick="toggleAddAccountForm()">+ Add</button>
+          </div>
+        </div>
+        <div id="addAccountForm" class="add-acct-drawer">
+          <input id="newAccountInput" class="field-input" type="text" placeholder="email@gmail.com or label (optional)" />
+          <div class="drawer-btns">
+            <button class="btn-solid-sm" onclick="submitAddAccount()">Add &amp; Sign In</button>
+            <button class="btn-ghost-sm" onclick="toggleAddAccountForm(false)">Cancel</button>
+          </div>
+        </div>
+        <div id="accountList" class="account-list"></div>
+      </div>
+
+      <!-- Projects Switcher (1 Folder <-> 1 Persistent Chat, Zero Spam) -->
+      <div class="projects-section">
+        <div class="section-head">
+          <span>Projects</span>
+          <div class="section-actions">
+            <button class="ghost-xs" onclick="openFileInspector()" title="Inspect files in active workspace">Files</button>
+            <button class="ghost-xs" onclick="pickWorkspaceFolder()" title="Choose a folder on your Mac">+ Project</button>
+          </div>
+        </div>
+        <div id="projectList" class="project-list"></div>
+      </div>
+
+      <!-- Session Filter & History -->
+      <div class="chats-search-wrap">
+        <svg class="chats-search-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+        <input id="chatSearchInput" class="chats-search" type="text" placeholder="Filter sessions..." oninput="renderChatList()" />
+      </div>
+      <div id="chatList" class="chat-list"></div>
+
+      <!-- Bottom Workspace & Engine Dock -->
+      <div class="sidebar-dock">
+        <div id="wsPill" class="ws-pill" onclick="pickWorkspaceFolder()" title="Click to choose workspace folder in Finder">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="color:var(--accent)"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>
+          <div class="ws-info">
+            <div class="ws-kicker">Workspace · Click to Choose</div>
+            <div id="wsPathDisplay" class="ws-path-display">.</div>
+          </div>
+          <button class="mini-btn" onclick="event.stopPropagation(); toggleWorkspaceEdit(true)" title="Type path manually">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>
+          </button>
+        </div>
+        <div id="wsEditRow" class="ws-edit-row">
+          <input id="workspaceInput" class="field-input mono" type="text" placeholder="/path/to/project" />
+          <button class="btn-solid-sm" style="flex:0 0 46px" onclick="saveWorkspace()">Set</button>
+        </div>
+
+        <div class="dock-actions">
+          <button class="dock-btn" onclick="rescanModels()" title="Rescan models & auth on active Gmail">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
+            Sync
+          </button>
+          <button id="chromeModeBtn" class="dock-btn" onclick="toggleActiveChromeWindow()" title="Toggle Chrome between Invisible Background and Visible Window">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+            <span id="chromeModeBtnLabel">Show</span>
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- MAIN WORKSPACE -->
+    <main class="main">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button id="openSidebarBtn" class="icon-btn" style="display:none" onclick="toggleSidebar()" title="Show Sidebar (⌘B)">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/></svg>
+          </button>
+          <div id="chatHeaderTitle" class="chat-header-title" ondblclick="startRenameActiveChat()" title="Double-click to rename session">New Session</div>
+        </div>
+
+        <div class="topbar-right">
+          <button id="liveServerChip" class="status-chip" style="display:none;border-color:rgba(52,211,153,0.38);color:var(--emerald)" onclick="openServerPopover(this)" title="Live Localhost Dev Server">
+            <span class="pulse-dot ok"></span>
+            <span id="liveServerLabel">localhost</span>
+          </button>
+          <button id="killServerBtn" class="kill-btn" onclick="killAllServers(this)" title="Stop the running server (kills every dev server of this project)" aria-label="Stop running server" style="display:none">
+            <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><rect x="1" y="1" width="8" height="8" rx="1.5" fill="currentColor"/></svg>
+            <span class="chip-text">Stop server</span>
+          </button>
+          <button id="devBrowserBtn" class="status-chip" onclick="devBrowserAction('toggle')" title="In-app browser: you and the agent share it (⌘⇧B)">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+            <span class="chip-text">Browser</span>
+          </button>
+          <button class="status-chip" onclick="runManualVerify()" title="Install deps, build, start localhost server & probe in headless browser">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+            <span class="chip-text">Run &amp; Probe</span>
+          </button>
+          <button id="gitStatusBtn" class="status-chip" onclick="openGitPopover(this)" title="Git status, commit, pull & push in browser">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="6" x2="6" y1="3" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg>
+            <span id="gitStatusLabel" class="chip-text">Git</span>
+          </button>
+          <button id="engineStatusChip" class="status-chip" onclick="onStatusChipClick()" title="Background browser connection status">
+            <span id="authDot" class="pulse-dot"></span>
+            <span id="statusText" class="chip-text">Connecting in background...</span>
+          </button>
+          <button id="engineSwitchBtn" class="status-chip" onclick="cycleEngine()" title="Switch browser engine (Trusted Chrome vs Embedded WebView)">
+            <span id="engineLabel">Chrome BG</span>
+          </button>
+          <button class="cmd-k-btn" onclick="openCmdPalette()">
+            <span class="chip-text">Actions</span>
+            <span class="kbd">⌘K</span>
+          </button>
+        </div>
+      </header>
+
+      <section id="messagesPane" class="messages-scroll"></section>
+
+      <!-- NESTED DOUBLE-SHELL COMPOSER TRAY -->
+      <div class="composer-wrap">
+        <!-- LIVE HYPER-BUILD MISSION CONTROL CARD -->
+        <div id="missionCard" class="mission-card">
+          <div class="mission-top">
+            <div class="mission-title-row">
+              <span class="streaming-pulse"></span>
+              <span id="missionTitle">Hyper-Build Active</span>
+              <button id="missionModelBadge" class="pop-badge" style="border:none;cursor:pointer" onclick="openModelPopover(this)" title="Click to change Hyper-Build model mid-task">auto</button>
+            </div>
+            <div style="display:flex;align-items:center;gap:6px">
+              <button class="ghost-xs" style="color:var(--violet);border-color:rgba(192,132,252,0.35)" onclick="escalateBuildModel()" title="Escalate to highest unlocked model + High Thinking">Escalate ↑</button>
+              <button class="ghost-xs" onclick="document.getElementById('missionTerm').classList.toggle('open')">Logs</button>
+              <button class="ghost-xs" onclick="openFileInspector()">Files</button>
+              <button class="ghost-xs" onclick="document.getElementById('missionCard').classList.remove('open')">×</button>
+            </div>
+          </div>
+          <div id="missionDetail" class="mission-detail">Preparing architecture...</div>
+          <div class="mission-bar-track"><div id="missionBarFill" class="mission-bar-fill"></div></div>
+          <div id="harvestStrip" class="harvest-strip"></div>
+          <div id="missionTerm" class="mission-term"></div>
+        </div>
+
+        <div id="composerShell" class="composer-shell">
+          <div class="composer-status-strip">
+            <div class="strip-left">
+              <span id="stripDot" class="pulse-dot"></span>
+              <span id="stripAccountText" class="strip-email">Primary Gmail</span>
+              <span id="stripModeText" style="color:var(--text-muted)">· Background Engine</span>
+            </div>
+            <div class="strip-right">
+              <button id="ctxMeterBtn" class="ctx-pill" onclick="compactActiveChat()" title="Smart Epistemic Context Compaction (keeps chat history, refreshes Gemini context)">
+                <span id="ctxTokensLabel">0 tok · Compact</span>
+              </button>
+              <span id="stripWorkspaceHint" style="color:var(--text-muted)"></span>
+            </div>
+          </div>
+
+          <div class="composer-card">
+            <div id="stagedAttachments" class="staged-attachments"></div>
+
+            <textarea id="promptInput" rows="1" placeholder="Build a full app, refactor code, debug, or chat... (Hyper-Build auto-promotes highest model & builds file-by-file)"></textarea>
+
+            <div class="composer-bar">
+              <div class="composer-left">
+                <!-- AGENTIC BUILDING MODE SEGMENTED SWITCHER RIGHT NEXT TO INPUT -->
+                <div class="mode-seg" title="Select execution mode: Hyper Build (Dual-Agent File-by-File + Kernel/Browser Verifier), Agent (Interactive Tools), or Chat">
+                  <button id="modeHyperBtn" class="mode-seg-btn hyper active" onclick="setAgenticMode('hyper')">
+                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                    Hyper Build
+                  </button>
+                  <button id="modeAgentBtn" class="mode-seg-btn" onclick="setAgenticMode('agent')">Agent</button>
+                  <button id="modeChatBtn" class="mode-seg-btn" onclick="setAgenticMode('chat')">Chat</button>
+                </div>
+
+                <input id="filePicker" type="file" multiple style="display:none" onchange="handleFileSelect(this.files)" />
+                <button class="icon-btn" onclick="document.getElementById('filePicker').click()" title="Attach files or images (uploaded directly to Gemini)">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+                </button>
+                <button class="icon-btn" onclick="pasteFromNativeClipboard()" title="Paste text from system clipboard (⌘V also works natively)">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect width="8" height="4" x="8" y="2" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg>
+                </button>
+
+                <button id="modelPillBtn" class="pill-trigger" onclick="openModelPopover(this)">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color:var(--accent)"><path d="M12 3l1.9 5.8a2 2 0 0 0 1.3 1.3L21 12l-5.8 1.9a2 2 0 0 0-1.3 1.3L12 21l-1.9-5.8a2 2 0 0 0-1.3-1.3L3 12l5.8-1.9a2 2 0 0 0 1.3-1.3L12 3z"/></svg>
+                  <span id="modelPillLabel">Auto</span>
+                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg>
+                </button>
+
+                <button id="thinkingPillBtn" class="pill-trigger" onclick="openThinkingPopover(this)">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color:var(--text-secondary)"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+                  <span id="thinkingPillLabel">Low</span>
+                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg>
+                </button>
+
+                <button id="autoEscalateToggle" class="flag-pill" onclick="toggleFlag('auto_escalate_model')" title="Smart Route: auto-use fast Hydrogen for boilerplate & smartest model for complex logic/repairs (OFF = always obey your selected model)">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 19-7-7 7-7"/><path d="M19 12H5" transform="rotate(90 12 12)"/></svg>
+                  Smart Route
+                </button>
+                <button id="autoFallbackToggle" class="flag-pill on" onclick="toggleFlag('auto_fallback_on_rate_limit')" title="Automatically switch to next unlocked model on rate limits">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                  Fallback
+                </button>
+                <button id="shellToggle" class="flag-pill on" onclick="toggleFlag('auto_approve_commands')" title="Allow local shell & build execution in workspace">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" x2="20" y1="19" y2="19"/></svg>
+                  Shell
+                </button>
+              </div>
+
+              <div class="composer-right">
+                <span id="streamTimer" class="stream-timer">0.0s</span>
+                <button id="sendStopBtn" class="send-btn" onclick="handleSendOrStop()" title="Send (Enter)">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <!-- IN-WINDOW DEV BROWSER (native webview docks under the toolbar) -->
+    <section id="devPane" class="dev-pane" aria-label="In-app browser">
+      <div class="dev-toolbar">
+        <button class="icon-btn" onclick="devBrowserAction('back')" title="Back" aria-label="Back">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+        </button>
+        <button class="icon-btn" onclick="devBrowserAction('forward')" title="Forward" aria-label="Forward">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+        </button>
+        <button class="icon-btn" onclick="devBrowserAction('reload')" title="Reload (⌘R in pane)" aria-label="Reload">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/><path d="M21 3v5h-5"/></svg>
+        </button>
+        <form class="dev-url" onsubmit="event.preventDefault(); devBrowserGo();">
+          <span id="devLoadDot" class="dev-load-dot"></span>
+          <input id="devUrlInput" type="text" spellcheck="false" autocomplete="off" placeholder="localhost:3000, index.html or any URL" aria-label="Address" />
+          <span id="devAgentTag" class="dev-agent-tag">agent</span>
+        </form>
+        <button class="icon-btn" onclick="devBrowserAction('hide')" title="Close browser (⌘⇧B)" aria-label="Close browser">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </div>
+      <div class="dev-stage" id="devStage">Loading browser…</div>
+    </section>
+  </div>
+
+  <!-- WORKSPACE FILE INSPECTOR MODAL -->
+  <div id="fileOverlay" class="cmd-overlay" onclick="if(event.target===this) closeFileInspector()">
+    <div class="file-modal">
+      <div class="cmd-input-row" style="justify-content:space-between">
+        <div style="display:flex;align-items:center;gap:8px;font-weight:600;color:#fafafa">
+          <span id="fileModalTitle">Workspace Files</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:6px">
+          <button id="copyOpenFileBtn" class="ghost-xs" onclick="copyCurrentInspectedFile()">Copy File</button>
+          <button class="ghost-xs" onclick="closeFileInspector()">Close</button>
+        </div>
+      </div>
+      <div class="file-modal-body">
+        <div id="fileTreeCol" class="file-tree-col"></div>
+        <div id="fileCodeCol" class="file-code-col">Select a file on the left to inspect its contents.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- FLOATING POPOVER -->
+  <div id="floatingPopover" class="popover"></div>
+
+  <!-- COMMAND PALETTE (Cmd+K) -->
+  <div id="cmdOverlay" class="cmd-overlay" onclick="if(event.target===this) closeCmdPalette()">
+    <div class="cmd-modal">
+      <div class="cmd-input-row">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+        <input id="cmdInput" class="cmd-input" type="text" placeholder="Switch Gmail, change model, sync accounts, new session..." oninput="renderCmdItems()" />
+        <span class="kbd">ESC</span>
+      </div>
+      <div id="cmdList" class="cmd-list"></div>
+    </div>
+  </div>
+
+  <!-- TOAST STACK -->
+  <div id="toastStack" class="toast-stack"></div>
+
+  <script>
+    let appConfig = {};
+    let accounts = [];
+    let projects = [];
+    let runningServers = [];
+    let activeAccountId = "default";
+    let models = [];
+    let supportedThinking = ["low", "medium", "high"];
+    let authStatus = "unknown";
+    let chats = [];
+    let activeChatId = null;
+    let activeMessages = [];
+    let activeEstimatedTokens = 0;
+    let stagedAttachments = [];
+    let isGenerating = false;
+    let embeddedVisible = false;
+    let streamingWrap = null;
+    let streamTimerInterval = null;
+    let streamStartedAt = 0;
+    let cmdItems = [];
+    let cmdSelectedIdx = 0;
+    let currentInspectedFileText = "";
+
+    const AVATAR_PALETTE = [
+      { bg: "rgba(122, 168, 255, 0.16)", fg: "#93bbfc" },
+      { bg: "rgba(52, 211, 153, 0.16)", fg: "#6ee7b7" },
+      { bg: "rgba(192, 132, 252, 0.16)", fg: "#d8b4fe" },
+      { bg: "rgba(251, 191, 36, 0.16)", fg: "#fcd34d" },
+      { bg: "rgba(248, 113, 113, 0.16)", fg: "#fca5a5" }
+    ];
+
+    const ICON = {
+      send: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>`,
+      stop: `<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><rect x="4" y="4" width="16" height="16" rx="3"/></svg>`,
+      copy: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>`,
+      check: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>`,
+      retry: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>`,
+      edit: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>`,
+      chev: `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg>`,
+      lock: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>`,
+      eye: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>`,
+      eyeOff: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" x2="22" y1="2" y2="22"/></svg>`,
+      trash: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>`,
+      sparkle: `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.8a2 2 0 0 0 1.3 1.3L21 12l-5.8 1.9a2 2 0 0 0-1.3 1.3L12 21l-1.9-5.8a2 2 0 0 0-1.3-1.3L3 12l5.8-1.9a2 2 0 0 0 1.3-1.3L12 3z"/></svg>`,
+      terminal: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" x2="20" y1="19" y2="19"/></svg>`,
+      file: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/></svg>`,
+      branch: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><line x1="6" x2="6" y1="3" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg>`
+    };
+
+    function escapeHtml(s) {
+      return String(s || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function showToast(msg, kind = "info", duration = 4200) {
+      const stack = document.getElementById("toastStack");
+      const el = document.createElement("div");
+      el.className = `toast ${kind}`;
+      el.innerHTML = `<span class="toast-dot"></span><span class="toast-msg">${escapeHtml(msg)}</span>`;
+      el.onclick = () => el.remove();
+      stack.appendChild(el);
+      if (duration > 0) setTimeout(() => { if (el.parentNode) el.remove(); }, duration);
+    }
+
+    function highlightCode(raw) {
+      const esc = escapeHtml(raw);
+      const tokenRe = /(\/\/[^\n]*|\/\*[\s\S]*?\*\/|&quot;(?:\\.|[^&quot;\n])*&quot;|'(?:\\.|[^'\n])*'|\b(?:fn|pub|let|mut|async|await|struct|enum|impl|match|if|else|for|while|loop|return|use|mod|const|var|function|class|import|export|from|def|try|catch|true|false|null|None|Some|Ok|Err|Result)\b|\b\d+(?:\.\d+)?\b)/g;
+      return esc.replace(tokenRe, (m) => {
+        if (m.startsWith("//") || m.startsWith("/*")) return `<span class="tok-cmt">${m}</span>`;
+        if (m.startsWith("&quot;") || m.startsWith("'")) return `<span class="tok-str">${m}</span>`;
+        if (/^\d/.test(m)) return `<span class="tok-num">${m}</span>`;
+        return `<span class="tok-kw">${m}</span>`;
+      });
+    }
+
+    function renderMarkdown(md) {
+      if (!md) return "";
+      let cleaned = md
+        .replace(/<tool_call>[\s\S]*?<\/tool_call>/g, "")
+        .replace(/<project_blueprint>\s*(?:```(?:json)?\s*)?([\s\S]*?)(?:\s*```)?\s*<\/project_blueprint>/g, (_m, jsonTxt) => {
+          try {
+            const bp = JSON.parse(jsonTxt.trim());
+            const filesList = (bp.files || []).map(f => `- \`${f.path}\` — ${f.purpose || ""}`).join("\n");
+            return `### Architecture Blueprint: ${bp.name || "Project"} (${bp.stack || "auto"})\n${filesList}\n`;
+          } catch (_) {
+            return "";
+          }
+        })
+        .replace(/<(?:file|artifact)\b[^>]*\bpath\s*=\s*["']([^"']+)["'][^>]*>\r?\n?([\s\S]*?)\r?\n?<\/(?:file|artifact)>/g, (_m, p, body) => {
+          const cleanBody = String(body || "").replace(/^\s*```[^\n]*\n/, "").replace(/\n```\s*$/, "");
+          return `\n\`\`\`${p}\n${cleanBody}\n\`\`\`\n`;
+        })
+        .trim();
+
+      const blocks = cleaned.split(/(```[\s\S]*?```)/g);
+      return blocks.map(part => {
+        if (part.startsWith("```") && part.endsWith("```")) {
+          const inner = part.slice(3, -3);
+          const nl = inner.indexOf("\n");
+          const lang = nl >= 0 ? inner.slice(0, nl).trim() : "";
+          const code = nl >= 0 ? inner.slice(nl + 1) : inner;
+          const b64 = btoa(unescape(encodeURIComponent(code)));
+          return `
+            <div class="code-block">
+              <div class="code-header">
+                <span>${escapeHtml(lang || "code")}</span>
+                <button class="code-copy-btn" onclick="copyEncoded(this, '${b64}')">${ICON.copy} Copy</button>
+              </div>
+              <pre><code>${highlightCode(code)}</code></pre>
+            </div>`;
+        }
+        return renderInlineMarkdown(part);
+      }).join("");
+    }
+
+    function renderInlineMarkdown(text) {
+      const lines = text.split("\n");
+      let html = "";
+      let inUl = false;
+      let inOl = false;
+
+      const closeLists = () => {
+        if (inUl) { html += "</ul>"; inUl = false; }
+        if (inOl) { html += "</ol>"; inOl = false; }
+      };
+
+      const inline = (s) => {
+        let h = escapeHtml(s);
+        h = h.replace(/`([^`\n]+)`/g, '<code class="inline-code">$1</code>');
+        h = h.replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>");
+        h = h.replace(/\*([^*\n]+)\*/g, "<em>$1</em>");
+        h = h.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+        return h;
+      };
+
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
+        const trimmed = line.trim();
+        if (!trimmed) { closeLists(); continue; }
+        if (/^---+$/.test(trimmed)) { closeLists(); html += "<hr/>"; continue; }
+
+        const hm = trimmed.match(/^(#{1,4})\s+(.+)$/);
+        if (hm) {
+          closeLists();
+          const lvl = hm[1].length;
+          html += `<h${lvl}>${inline(hm[2])}</h${lvl}>`;
+          continue;
+        }
+        if (trimmed.startsWith("> ")) {
+          closeLists();
+          html += `<blockquote>${inline(trimmed.slice(2))}</blockquote>`;
+          continue;
+        }
+        const ulm = trimmed.match(/^[-*]\s+(.+)$/);
+        if (ulm) {
+          if (inOl) { html += "</ol>"; inOl = false; }
+          if (!inUl) { html += "<ul>"; inUl = true; }
+          html += `<li>${inline(ulm[1])}</li>`;
+          continue;
+        }
+        const olm = trimmed.match(/^\d+\.\s+(.+)$/);
+        if (olm) {
+          if (inUl) { html += "</ul>"; inUl = false; }
+          if (!inOl) { html += "<ol>"; inOl = true; }
+          html += `<li>${inline(olm[1])}</li>`;
+          continue;
+        }
+        closeLists();
+        html += `<p>${inline(line)}</p>`;
+      }
+      closeLists();
+      return html;
+    }
+
+    function formatDiff(diffText) {
+      return escapeHtml(diffText).split("\n").map(line => {
+        if (line.startsWith("+") && !line.startsWith("+++")) return `<span class="diff-add">${line}</span>`;
+        if (line.startsWith("-") && !line.startsWith("---")) return `<span class="diff-del">${line}</span>`;
+        return line;
+      }).join("\n");
+    }
+
+    async function copyText(text, btn) {
+      let copied = false;
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(text);
+          copied = true;
+        }
+      } catch (_) {}
+
+      // Layer 2: DOM execCommand fallback for WebKit
+      if (!copied) {
+        try {
+          const ta = document.createElement("textarea");
+          ta.value = text;
+          ta.style.position = "fixed";
+          ta.style.opacity = "0";
+          document.body.appendChild(ta);
+          ta.focus();
+          ta.select();
+          copied = document.execCommand("copy");
+          ta.remove();
+        } catch (_) {}
+      }
+
+      // Layer 3: Native OS Clipboard Bridge (macOS pbcopy / Windows clip / Linux wl-copy)
+      try {
+        await api("/api/clipboard", "POST", { text });
+        copied = true;
+      } catch (_) {}
+
+      if (copied) {
+        if (btn) {
+          const prev = btn.innerHTML;
+          btn.innerHTML = `${ICON.check} Copied`;
+          setTimeout(() => { btn.innerHTML = prev; }, 1400);
+        } else {
+          showToast("Copied to clipboard", "ok", 1600);
+        }
+      } else {
+        showToast("Clipboard unavailable", "warn", 2000);
+      }
+    }
+
+    async function pasteFromNativeClipboard() {
+      const inp = document.getElementById("promptInput");
+      try {
+        const res = await api("/api/clipboard");
+        const txt = res.text || "";
+        if (!txt) {
+          showToast("Clipboard is empty", "info", 1600);
+          return;
+        }
+        const start = inp.selectionStart ?? inp.value.length;
+        const end = inp.selectionEnd ?? inp.value.length;
+        inp.value = inp.value.slice(0, start) + txt + inp.value.slice(end);
+        inp.selectionStart = inp.selectionEnd = start + txt.length;
+        inp.dispatchEvent(new Event("input"));
+        inp.focus();
+      } catch (e) {
+        showToast(`Paste failed: ${e.message}`, "err");
+      }
+    }
+
+    function copyEncoded(btn, b64) {
+      const txt = decodeURIComponent(escape(atob(b64)));
+      copyText(txt, btn);
+    }
+
+    async function api(path, method = "GET", body = null) {
+      const opts = { method, headers: { "Content-Type": "application/json" } };
+      if (body !== null) opts.body = JSON.stringify(body);
+      const res = await fetch(path, opts);
+      if (!res.ok) {
+        const txt = await res.text();
+        throw new Error(txt || res.statusText);
+      }
+      return res.json();
+    }
+
+    function getActiveAccount() {
+      return accounts.find(a => a.id === activeAccountId) || accounts[0] || null;
+    }
+
+    function shortenPath(p) {
+      if (!p) return ".";
+      const s = p.replace(/^\/Users\/[^/]+/, "~");
+      if (s.length <= 32) return s;
+      const parts = s.split("/").filter(Boolean);
+      if (parts.length >= 2) return `…/${parts[parts.length - 2]}/${parts[parts.length - 1]}`;
+      return s.slice(-30);
+    }
+
+    async function pickWorkspaceFolder() {
+      try {
+        const res = await api("/api/workspace/pick", "POST");
+        if (res.cancelled || !res.ok) return;
+        appConfig = res.config;
+        projects = res.projects || [];
+        syncModelAndThinkingPills();
+        await refreshChats();
+        if (res.chat?.id) await selectChat(res.chat.id);
+        showToast(`Workspace: ${shortenPath(appConfig.workspace_dir)}`, "ok", 2200);
+      } catch (e) {
+        showToast(`Folder picker error: ${e.message}`, "err");
+      }
+    }
+
+    /* ================= RENDER ACCOUNTS ================= */
+    function renderAccounts(list, currentId) {
+      accounts = list || [];
+      if (currentId) activeAccountId = currentId;
+      const container = document.getElementById("accountList");
+      container.innerHTML = "";
+
+      accounts.forEach((acct, idx) => {
+        const name = acct.email || acct.label;
+        const initial = (name || "G").trim()[0].toUpperCase();
+        const pal = AVATAR_PALETTE[idx % AVATAR_PALETTE.length];
+        const isActive = acct.id === activeAccountId;
+        const dotCls = acct.auth === "authenticated" ? "ok" : acct.auth === "login_required" ? "warn" : "";
+        const tier = (acct.plan_tier || "").toLowerCase();
+        const tierHtml = tier
+          ? `<span class="tier-badge ${tier === 'ultra' ? 'ultra' : tier === 'pro' ? 'pro' : 'free'}">${escapeHtml(acct.plan_tier)}</span>`
+          : "";
+
+        let modeText = acct.background_mode === "headless" ? "BG Ready"
+          : acct.background_mode === "visible" ? "Window"
+          : `Port ${acct.cdp_port}`;
+        if (acct.auth === "login_required") modeText = "Sign in";
+        const subText = acct.rate_limited_count > 0
+          ? `${modeText} · ${acct.rate_limited_count} cooldown`
+          : `${modeText} · ${acct.active_model_id || "auto"}`;
+
+        const isVisible = acct.background_mode === "visible";
+        const visBtn = `<button class="mini-btn" title="${isVisible ? 'Hide to invisible background' : 'Open visible Chrome window'}" onclick="event.stopPropagation(); setAccountWindowMode('${acct.id}', ${!isVisible})">${isVisible ? ICON.eyeOff : ICON.eye}</button>`;
+        const delBtn = accounts.length > 1
+          ? `<button class="mini-btn del" title="Remove Gmail account" onclick="event.stopPropagation(); deleteGmailAccount('${acct.id}')">${ICON.trash}</button>`
+          : "";
+
+        const card = document.createElement("div");
+        card.className = "account-card" + (isActive ? " active" : "");
+        card.onclick = () => switchGmailAccount(acct.id);
+        card.innerHTML = `
+          <div class="acct-avatar" style="background:${pal.bg};color:${pal.fg}">
+            ${escapeHtml(initial)}
+            <span class="acct-status-dot ${dotCls}"></span>
+          </div>
+          <div class="acct-meta">
+            <div class="acct-row-top">
+              <span class="acct-email">${escapeHtml(name)}</span>
+              ${tierHtml}
+            </div>
+            <div class="acct-sub">${escapeHtml(subText)}</div>
+          </div>
+          <div class="acct-hover-actions">
+            ${visBtn}
+            ${delBtn}
+          </div>
+        `;
+        container.appendChild(card);
+      });
+
+      syncActiveChromeChromeControls();
+    }
+
+    function syncActiveChromeChromeControls() {
+      const acct = getActiveAccount();
+      const name = acct ? (acct.email || acct.label) : "Primary Gmail";
+      document.getElementById("stripAccountText").textContent = name;
+
+      const isAuthed = acct ? acct.auth === "authenticated" : authStatus === "authenticated";
+      const bgMode = acct?.background_mode || "idle";
+      const modeStr = appConfig.engine === "embedded_web_view"
+        ? "· Embedded Split Engine"
+        : bgMode === "headless" ? "· Invisible Background"
+        : bgMode === "visible" ? "· Chrome Window Open"
+        : "· Background Standby";
+      document.getElementById("stripModeText").textContent = modeStr;
+
+      const stripDot = document.getElementById("stripDot");
+      stripDot.className = "pulse-dot " + (isAuthed ? "ok" : "");
+
+      const btnLbl = document.getElementById("chromeModeBtnLabel");
+      if (btnLbl) btnLbl.textContent = bgMode === "visible" ? "Hide" : "Chrome";
+    }
+
+    function updateAuthBadge(auth, text) {
+      authStatus = auth || "unknown";
+      const dot = document.getElementById("authDot");
+      dot.className = "pulse-dot " + (auth === "authenticated" ? "ok" : "");
+      document.getElementById("statusText").textContent = text || (auth === "authenticated" ? "Background Ready" : "Sign in required");
+      syncActiveChromeChromeControls();
+    }
+
+    function syncModelAndThinkingPills() {
+      const m = models.find(x => x.id === appConfig.active_model_id) || models[0];
+      const lbl = m ? (m.pill_label || m.model_tag) : (appConfig.active_model_id || "Auto");
+      document.getElementById("modelPillLabel").textContent = lbl;
+
+      const t = (appConfig.thinking_level || "low").toLowerCase();
+      document.getElementById("thinkingPillLabel").textContent = t === "high" ? "High" : t === "medium" ? "Medium" : "Low";
+
+      document.getElementById("engineLabel").textContent = appConfig.engine === "embedded_web_view" ? "Embedded" : "Chrome BG";
+      document.getElementById("wsPathDisplay").textContent = shortenPath(appConfig.workspace_dir);
+      const hintEl = document.getElementById("stripWorkspaceHint");
+      hintEl.textContent = shortenPath(appConfig.workspace_dir);
+      hintEl.title = appConfig.workspace_dir || "";
+      document.getElementById("workspaceInput").value = appConfig.workspace_dir || "";
+
+      const isHyper = !!appConfig.agent_mode && !!appConfig.hyper_build_mode;
+      const isAgent = !!appConfig.agent_mode && !appConfig.hyper_build_mode;
+      const isChat = !appConfig.agent_mode;
+      document.getElementById("modeHyperBtn").classList.toggle("active", isHyper);
+      document.getElementById("modeAgentBtn").classList.toggle("active", isAgent);
+      document.getElementById("modeChatBtn").classList.toggle("active", isChat);
+
+      document.getElementById("autoEscalateToggle").classList.toggle("on", !!appConfig.auto_escalate_model);
+      document.getElementById("autoFallbackToggle").classList.toggle("on", !!appConfig.auto_fallback_on_rate_limit);
+      document.getElementById("shellToggle").classList.toggle("on", !!appConfig.auto_approve_commands);
+      document.getElementById("splitViewBtn")?.classList.toggle("active", !!embeddedVisible);
+      renderProjects(projects);
+      syncRunningServersUI();
+      refreshGitBadge();
+    }
+
+    async function setAgenticMode(mode) {
+      let payload = {};
+      if (mode === "hyper") payload = { agent_mode: true, hyper_build_mode: true };
+      else if (mode === "agent") payload = { agent_mode: true, hyper_build_mode: false };
+      else payload = { agent_mode: false, hyper_build_mode: false };
+      const res = await api("/api/config", "POST", payload);
+      appConfig = res.config;
+      syncModelAndThinkingPills();
+      const label = mode === "hyper"
+        ? "Hyper Build ON — Auto-promotes highest model & synthesizes file-by-file + runtime verification"
+        : mode === "agent" ? "Interactive Agent Mode ON" : "Direct Chat Mode ON";
+      showToast(label, "ok", 2600);
+    }
+
+    async function escalateBuildModel() {
+      try {
+        const res = await api("/api/config/escalate", "POST");
+        appConfig = res.config;
+        syncModelAndThinkingPills();
+        const badge = document.getElementById("missionModelBadge");
+        if (badge) badge.textContent = `${res.escalated_to} · High`;
+        showToast(`Escalated to ${res.model_tag} (High Thinking) for next step`, "ok", 3000);
+      } catch (e) {
+        showToast(`Escalate failed: ${e.message}`, "err");
+      }
+    }
+
+    /* ================= POPOVERS ================= */
+    function closePopover() {
+      const pop = document.getElementById("floatingPopover");
+      pop.classList.remove("open");
+      pop.innerHTML = "";
+    }
+
+    function positionPopover(anchorEl, preferUp = true) {
+      const pop = document.getElementById("floatingPopover");
+      pop.classList.add("open");
+      const r = anchorEl.getBoundingClientRect();
+      const pr = pop.getBoundingClientRect();
+      let left = Math.min(r.left, window.innerWidth - pr.width - 12);
+      left = Math.max(12, left);
+      let top = preferUp ? r.top - pr.height - 8 : r.bottom + 8;
+      if (top < 12) top = r.bottom + 8;
+      if (top + pr.height > window.innerHeight - 12) top = Math.max(12, window.innerHeight - pr.height - 12);
+      pop.style.left = `${left}px`;
+      pop.style.top = `${top}px`;
+    }
+
+    function openModelPopover(anchorEl) {
+      const pop = document.getElementById("floatingPopover");
+      if (pop.classList.contains("open") && pop.dataset.owner === "models") { closePopover(); return; }
+      pop.dataset.owner = "models";
+      const acct = getActiveAccount();
+      const acctName = acct ? (acct.email || acct.label) : "Account";
+      let html = `<div class="pop-section-label">Models on ${escapeHtml(acctName)}</div>`;
+      (models || []).forEach(m => {
+        const st = m.availability?.state || "available";
+        const isLocked = st === "locked";
+        const isLimited = st === "rate_limited";
+        const isSel = m.id === appConfig.active_model_id;
+        const badge = isLocked
+          ? `<span style="color:var(--text-muted)">${ICON.lock}</span>`
+          : isLimited ? `<span class="pop-badge warn">Cooldown</span>`
+          : isSel ? `<span style="color:var(--accent)">${ICON.check}</span>`
+          : m.is_new ? `<span class="pop-badge">New</span>` : "";
+
+        const displayTitle = m.id === "auto" ? "Auto" : m.model_tag;
+        const displaySub = isLocked
+          ? (m.availability.reason || "Locked on account")
+          : (m.id === "auto" ? "Adapts to your needs" : m.menu_title);
+        html += `
+          <button class="pop-item" ${isLocked ? "disabled" : ""} onclick="selectModel('${escapeHtml(m.id)}')">
+            <div class="pop-item-main">
+              <div class="pop-item-title">${escapeHtml(displayTitle)}</div>
+              <div class="pop-item-sub">${escapeHtml(displaySub)}</div>
+            </div>
+            ${badge}
+          </button>`;
+      });
+      pop.innerHTML = html;
+      positionPopover(anchorEl, true);
+    }
+
+    function openThinkingPopover(anchorEl) {
+      const pop = document.getElementById("floatingPopover");
+      if (pop.classList.contains("open") && pop.dataset.owner === "thinking") { closePopover(); return; }
+      pop.dataset.owner = "thinking";
+      const opts = [
+        { id: "low", title: "Low", sub: "Fast and efficient" },
+        { id: "medium", title: "Medium", sub: "Balanced reasoning depth" },
+        { id: "high", title: "High", sub: "Extra thorough coding & analysis" }
+      ];
+      let html = `<div class="pop-section-label">Thinking Level</div>`;
+      opts.forEach(o => {
+        const sel = (appConfig.thinking_level || "low") === o.id;
+        html += `
+          <button class="pop-item" onclick="selectThinking('${o.id}')">
+            <div class="pop-item-main">
+              <div class="pop-item-title">${o.title}</div>
+              <div class="pop-item-sub">${o.sub}</div>
+            </div>
+            ${sel ? `<span style="color:var(--accent)">${ICON.check}</span>` : ""}
+          </button>`;
+      });
+      pop.innerHTML = html;
+      positionPopover(anchorEl, true);
+    }
+
+    function openRetryPopover(anchorEl, messageId) {
+      const pop = document.getElementById("floatingPopover");
+      if (pop.classList.contains("open") && pop.dataset.owner === `retry-${messageId}`) { closePopover(); return; }
+      pop.dataset.owner = `retry-${messageId}`;
+      let html = `
+        <div class="pop-section-label">Retry in Gemini</div>
+        <button class="pop-item" onclick="triggerRetry('${messageId}', 'try_again', null, false)">
+          <div class="pop-item-main"><div class="pop-item-title">Try again</div><div class="pop-item-sub">Native Gemini Redo (auto-heals if blocked)</div></div>
+          ${ICON.retry}
+        </button>
+        <button class="pop-item" onclick="triggerRetry('${messageId}', 'shorter', null, false)">
+          <div class="pop-item-main"><div class="pop-item-title">Shorter</div><div class="pop-item-sub">More concise Gemini response</div></div>
+        </button>
+        <button class="pop-item" onclick="triggerRetry('${messageId}', 'longer', null, false)">
+          <div class="pop-item-main"><div class="pop-item-title">Longer &amp; deeper</div><div class="pop-item-sub">More thorough explanation</div></div>
+        </button>
+        <button class="pop-item" onclick="triggerRetry('${messageId}', 'try_again', null, true)">
+          <div class="pop-item-main"><div class="pop-item-title">Branch clean thread</div><div class="pop-item-sub">Attachment-safe fresh Gemini session</div></div>
+          ${ICON.branch}
+        </button>
+      `;
+
+      const others = accounts.filter(a => a.id !== activeAccountId);
+      if (others.length > 0) {
+        html += `<div class="pop-divider"></div><div class="pop-section-label">Retry on Another Gmail</div>`;
+        others.forEach(a => {
+          const lbl = a.email || a.label;
+          const tier = a.plan_tier ? ` (${a.plan_tier})` : "";
+          html += `
+            <button class="pop-item" onclick="triggerRetry('${messageId}', 'try_again', '${a.id}', true)">
+              <div class="pop-item-main">
+                <div class="pop-item-title">${escapeHtml(lbl)}</div>
+                <div class="pop-item-sub">Switch account${escapeHtml(tier)} &amp; regenerate</div>
+              </div>
+              ${ICON.sparkle}
+            </button>`;
+        });
+      }
+      pop.innerHTML = html;
+      positionPopover(anchorEl, false);
+    }
+
+    document.addEventListener("click", (e) => {
+      const pop = document.getElementById("floatingPopover");
+      if (pop.classList.contains("open") && !pop.contains(e.target) && !e.target.closest(".pill-trigger, .action-chip")) {
+        closePopover();
+      }
+    });
+
+    async function selectModel(id) {
+      closePopover();
+      const res = await api("/api/config", "POST", { active_model_id: id });
+      appConfig = res.config;
+      syncModelAndThinkingPills();
+      showToast(`Model set to ${document.getElementById("modelPillLabel").textContent}`, "ok", 1800);
+    }
+
+    async function selectThinking(lvl) {
+      closePopover();
+      const res = await api("/api/config", "POST", { thinking_level: lvl });
+      appConfig = res.config;
+      syncModelAndThinkingPills();
+    }
+
+    async function toggleFlag(field) {
+      const res = await api("/api/config", "POST", { [field]: !appConfig[field] });
+      appConfig = res.config;
+      syncModelAndThinkingPills();
+    }
+
+    async function cycleEngine() {
+      const next = appConfig.engine === "trusted_chrome" ? "embedded_web_view" : "trusted_chrome";
+      const res = await api("/api/config", "POST", { engine: next });
+      appConfig = res.config;
+      syncModelAndThinkingPills();
+      syncActiveChromeChromeControls();
+      showToast(`Engine: ${next === "trusted_chrome" ? "Trusted Chrome (Background)" : "Embedded WebView"}`, "info", 2200);
+    }
+
+    /* ================= ACCOUNT ACTIONS ================= */
+    function toggleAddAccountForm(forceOpen) {
+      const form = document.getElementById("addAccountForm");
+      const open = typeof forceOpen === "boolean" ? forceOpen : !form.classList.contains("open");
+      form.classList.toggle("open", open);
+      if (open) {
+        const inp = document.getElementById("newAccountInput");
+        inp.value = "";
+        setTimeout(() => inp.focus(), 20);
+      }
+    }
+
+    async function submitAddAccount() {
+      const raw = document.getElementById("newAccountInput").value.trim();
+      toggleAddAccountForm(false);
+      try {
+        const payload = { open_login: true };
+        if (raw) {
+          if (raw.includes("@")) payload.email = raw;
+          payload.label = raw;
+        }
+        const res = await api("/api/accounts", "POST", payload);
+        appConfig = res.config;
+        activeAccountId = res.active_account_id;
+        models = res.models || [];
+        renderAccounts(res.accounts, activeAccountId);
+        syncModelAndThinkingPills();
+        activeChatId = null;
+        await refreshChats();
+        renderEmptyHero();
+        if (res.login_error) {
+          showToast(`Account added, login error: ${res.login_error}`, "err");
+        } else {
+          showToast("Sign in inside the Chrome window — GeminiCode will auto-detect login & tuck Chrome into invisible background mode.", "ok", 6500);
+        }
+      } catch (e) {
+        showToast(`Failed to add Gmail: ${e.message}`, "err");
+      }
+    }
+
+    async function switchGmailAccount(accountId) {
+      if (accountId === activeAccountId) return;
+      try {
+        const res = await api(`/api/accounts/${accountId}/select`, "POST");
+        appConfig = res.config;
+        activeAccountId = res.active_account_id;
+        models = res.models || [];
+        renderAccounts(res.accounts, activeAccountId);
+        syncModelAndThinkingPills();
+        const acctName = res.account?.email || res.account?.label || accountId;
+        updateAuthBadge(res.auth, res.auth === "authenticated" ? `Background · ${acctName}` : `Sign in · ${acctName}`);
+        activeChatId = null;
+        await refreshChats();
+        if (chats.length > 0) await selectChat(chats[0].id);
+        else renderEmptyHero();
+        showToast(`Switched to ${acctName}`, "ok", 2000);
+      } catch (e) {
+        showToast(`Switch failed: ${e.message}`, "err");
+      }
+    }
+
+    async function setAccountWindowMode(accountId, visible) {
+      try {
+        const res = await api(`/api/accounts/${accountId}/mode`, "POST", { visible });
+        renderAccounts(res.accounts, activeAccountId);
+        showToast(visible ? "Opened visible Chrome window for this Gmail." : "Switched Chrome to invisible background mode.", "ok", 2800);
+      } catch (e) {
+        showToast(e.message, "err");
+      }
+    }
+
+    async function toggleActiveChromeWindow() {
+      const acct = getActiveAccount();
+      if (!acct) return;
+      const makeVisible = acct.background_mode !== "visible";
+      await setAccountWindowMode(acct.id, makeVisible);
+    }
+
+    async function onStatusChipClick() {
+      if (authStatus !== "authenticated") {
+        try {
+          await api("/api/browser/login", "POST");
+          showToast("Sign in inside Chrome — login will auto-detect and switch to invisible background automatically.", "info", 5500);
+        } catch (e) {
+          showToast(e.message, "err");
+        }
+      } else {
+        await rescanModels();
+      }
+    }
+
+    async function deleteGmailAccount(accountId) {
+      try {
+        const res = await api(`/api/accounts/${accountId}`, "DELETE");
+        appConfig = res.config;
+        activeAccountId = res.active_account_id;
+        models = res.models || [];
+        renderAccounts(res.accounts, activeAccountId);
+        syncModelAndThinkingPills();
+        activeChatId = null;
+        await refreshChats();
+        if (chats.length > 0) await selectChat(chats[0].id);
+        else renderEmptyHero();
+        showToast("Removed Gmail account", "info", 2200);
+      } catch (e) {
+        showToast(e.message, "err");
+      }
+    }
+
+    async function syncAllAccounts() {
+      showToast("Syncing all Gmail accounts in invisible background...", "info", 2400);
+      try {
+        const res = await api("/api/accounts/sync-all", "POST");
+        models = res.models || models;
+        renderAccounts(res.accounts, activeAccountId);
+        syncModelAndThinkingPills();
+        updateAuthBadge(res.auth, res.auth === "authenticated" ? "All accounts synced" : "Sign in needed");
+        showToast("Synced all linked Gmail accounts", "ok", 2400);
+      } catch (e) {
+        showToast(`Sync failed: ${e.message}`, "err");
+      }
+    }
+
+    async function rescanModels() {
+      showToast("Refreshing models & auth...", "info", 2000);
+      try {
+        const res = await api("/api/browser/sync-models", "POST");
+        models = res.models || models;
+        if (res.accounts) renderAccounts(res.accounts, activeAccountId);
+        syncModelAndThinkingPills();
+        updateAuthBadge(res.auth, res.auth === "authenticated" ? "Background Ready" : "Sign in needed");
+        showToast("Models & capabilities synced", "ok", 2000);
+      } catch (e) {
+        showToast(e.message, "warn");
+      }
+    }
+
+    async function toggleEmbeddedPane() {
+      embeddedVisible = !embeddedVisible;
+      await api("/api/browser/visibility", "POST", { visible: embeddedVisible, target: "embedded" });
+      syncModelAndThinkingPills();
+    }
+
+    /* ================= WORKSPACE & SIDEBAR ================= */
+    function toggleSidebar() {
+      const sb = document.getElementById("sidebar");
+      sb.classList.toggle("collapsed");
+      document.getElementById("openSidebarBtn").style.display = sb.classList.contains("collapsed") ? "inline-flex" : "none";
+    }
+
+    function toggleWorkspaceEdit(open) {
+      document.getElementById("wsPill").style.display = open ? "none" : "flex";
+      document.getElementById("wsEditRow").classList.toggle("open", open);
+      if (open) {
+        const inp = document.getElementById("workspaceInput");
+        inp.focus();
+        inp.select();
+      }
+    }
+
+    async function saveWorkspace() {
+      const workspace_dir = document.getElementById("workspaceInput").value.trim();
+      try {
+        const res = await api("/api/config", "POST", { workspace_dir, create_if_missing: true });
+        appConfig = res.config;
+        if (res.projects) projects = res.projects;
+        syncModelAndThinkingPills();
+        toggleWorkspaceEdit(false);
+        if (res.resumed_chat) {
+          await refreshChats();
+          await selectChat(res.resumed_chat.id);
+          showToast(`Resumed project session in ${shortenPath(appConfig.workspace_dir)}`, "ok", 2400);
+        } else {
+          showToast(`Workspace: ${shortenPath(appConfig.workspace_dir)}`, "ok", 2200);
+        }
+      } catch (e) {
+        showToast(e.message, "err");
+      }
+    }
+
+    /* ================= PROJECTS, GIT, SERVERS, FILE INSPECTOR & COMPACTION ================= */
+    function renderProjects(list) {
+      projects = list || [];
+      const box = document.getElementById("projectList");
+      if (!box) return;
+      box.innerHTML = "";
+      if (projects.length === 0) {
+        box.innerHTML = `<div style="padding:4px 6px;font-size:11px;color:var(--text-muted)">Each app build gets its own project folder</div>`;
+        return;
+      }
+      projects.forEach(p => {
+        const isAct = p.folder_path === appConfig.workspace_dir;
+        const srv = runningServers.find(s => s.workspace_dir === p.folder_path);
+        const row = document.createElement("div");
+        row.className = "project-item" + (isAct ? " active" : "");
+        row.onclick = () => selectProjectFolder(p.folder_path, p.name);
+        row.title = p.folder_path;
+        row.innerHTML = `
+          <div class="project-item-left">
+            <span class="pulse-dot ${srv ? 'ok' : ''}" style="width:6px;height:6px;${srv ? '' : 'background:var(--border-strong)'}"></span>
+            <span class="project-item-name">${escapeHtml(p.name)}</span>
+          </div>
+          ${srv ? `<span class="pop-badge" style="color:var(--emerald);background:var(--emerald-soft)">:${srv.port}</span>` : ""}
+        `;
+        box.appendChild(row);
+      });
+    }
+
+    function toggleAddProjectForm(forceOpen) {
+      const form = document.getElementById("addProjectForm");
+      const open = typeof forceOpen === "boolean" ? forceOpen : !form.classList.contains("open");
+      form.classList.toggle("open", open);
+      if (open) {
+        const inp = document.getElementById("newProjectInput");
+        inp.value = "";
+        setTimeout(() => inp.focus(), 20);
+      }
+    }
+
+    async function submitAddProject() {
+      const raw = document.getElementById("newProjectInput").value.trim();
+      if (!raw) return;
+      toggleAddProjectForm(false);
+      const isPath = raw.startsWith("/") || raw.startsWith("~/") || raw.includes("/");
+      await selectProjectFolder(isPath ? raw : null, isPath ? null : raw);
+    }
+
+    async function selectProjectFolder(folderPath, name) {
+      try {
+        const res = await api("/api/projects", "POST", { folder_path: folderPath, name });
+        appConfig = res.config;
+        projects = res.projects || [];
+        syncModelAndThinkingPills();
+        await refreshChats();
+        if (res.chat?.id) {
+          await selectChat(res.chat.id);
+        }
+        showToast(`Active project: ${shortenPath(appConfig.workspace_dir)}`, "ok", 2200);
+      } catch (e) {
+        showToast(e.message, "err");
+      }
+    }
+
+    function updateContextMeter(tokens) {
+      activeEstimatedTokens = tokens || 0;
+      const fmt = activeEstimatedTokens >= 1000
+        ? `${(activeEstimatedTokens / 1000).toFixed(1)}k tok`
+        : `${activeEstimatedTokens} tok`;
+      const el = document.getElementById("ctxTokensLabel");
+      if (el) el.textContent = `${fmt} · Compact`;
+    }
+
+    async function compactActiveChat() {
+      if (!activeChatId) return;
+      showToast("Compacting conversation into epistemic ledger...", "info", 2000);
+      try {
+        const res = await api(`/api/chats/${activeChatId}/compact`, "POST");
+        updateContextMeter(res.compacted_tokens || 0);
+        showToast(`Context compacted cleanly (${res.compacted_tokens || 0} tok ledger — same session preserved)`, "ok", 3200);
+      } catch (e) {
+        showToast(`Compaction failed: ${e.message}`, "err");
+      }
+    }
+
+    function syncRunningServersUI() {
+      const killBtn = document.getElementById("killServerBtn");
+      if (killBtn) killBtn.style.display = (runningServers && runningServers.length) ? "inline-flex" : "none";
+      const chip = document.getElementById("liveServerChip");
+      const lbl = document.getElementById("liveServerLabel");
+      if (!chip || !lbl) return;
+      const cur = runningServers.find(s => s.workspace_dir === appConfig.workspace_dir) || runningServers[0];
+      if (cur) {
+        chip.style.display = "inline-flex";
+        lbl.textContent = `localhost:${cur.port}`;
+      } else {
+        chip.style.display = "none";
+      }
+    }
+
+    function openServerPopover(anchorEl) {
+      const pop = document.getElementById("floatingPopover");
+      if (pop.classList.contains("open") && pop.dataset.owner === "servers") { closePopover(); return; }
+      pop.dataset.owner = "servers";
+      const cur = runningServers.find(s => s.workspace_dir === appConfig.workspace_dir) || runningServers[0];
+      if (!cur) return;
+      pop.innerHTML = `
+        <div class="pop-section-label">Running App Server (PID ${cur.pid})</div>
+        <button class="pop-item" onclick="openPreviewUrl('${escapeHtml(cur.url)}', true)">
+          <div class="pop-item-main"><div class="pop-item-title">Open in App Browser</div><div class="pop-item-sub">${escapeHtml(cur.url)}</div></div>
+          ${ICON.eye}
+        </button>
+        <button class="pop-item" onclick="openPreviewUrl('${escapeHtml(cur.url)}', false)">
+          <div class="pop-item-main"><div class="pop-item-title">Open in System Browser</div><div class="pop-item-sub">${escapeHtml(cur.cmd)}</div></div>
+          ${ICON.sparkle}
+        </button>
+        <button class="pop-item" onclick="copyText('${escapeHtml(cur.url)}'); closePopover();">
+          <div class="pop-item-main"><div class="pop-item-title">Copy Localhost URL</div></div>
+          ${ICON.copy}
+        </button>
+        <div class="pop-divider"></div>
+        <button class="pop-item" style="color:var(--rose)" onclick="stopServerFor('${escapeHtml(cur.workspace_dir)}')">
+          <div class="pop-item-main"><div class="pop-item-title">Stop Server</div></div>
+          ${ICON.stop}
+        </button>
+      `;
+      positionPopover(anchorEl, false);
+    }
+
+    async function openPreviewUrl(url, inSplit) {
+      closePopover();
+      await api("/api/servers/open", "POST", { url, in_split_pane: inSplit });
+    }
+
+    async function stopServerFor(wsDir) {
+      closePopover();
+      const res = await api("/api/servers/stop", "POST", { workspace_dir: wsDir });
+      runningServers = res.servers || [];
+      syncRunningServersUI();
+      renderProjects(projects);
+      showToast("Stopped dev server", "info", 2000);
+    }
+
+    async function runManualVerify() {
+      showToast("Running dependency check, build, localhost launch & headless browser probe...", "info", 3800);
+      try {
+        const res = await api("/api/servers/verify", "POST", { chat_id: activeChatId });
+        runningServers = res.servers || [];
+        syncRunningServersUI();
+        renderProjects(projects);
+        const o = res.outcome;
+        if (o.passed) {
+          showToast(o.summary, "ok", 4200);
+        } else {
+          showToast(`${o.summary}`, "warn", 5500);
+        }
+      } catch (e) {
+        showToast(`Verify failed: ${e.message}`, "err");
+      }
+    }
+
+    async function refreshGitBadge() {
+      try {
+        const g = await api("/api/git/status");
+        const el = document.getElementById("gitStatusLabel");
+        if (!el) return;
+        if (!g.is_repo) el.textContent = "Git";
+        else el.textContent = g.changed_count > 0 ? `${g.branch} · ${g.changed_count}` : g.branch;
+      } catch (_) {}
+    }
+
+    async function openGitPopover(anchorEl) {
+      const pop = document.getElementById("floatingPopover");
+      if (pop.classList.contains("open") && pop.dataset.owner === "git") { closePopover(); return; }
+      pop.dataset.owner = "git";
+      const g = await api("/api/git/status");
+      if (!g.is_repo) {
+        pop.innerHTML = `
+          <div class="pop-section-label">Git Repository</div>
+          <div style="padding:6px 9px;font-size:11.5px;color:var(--text-muted)">Not a Git repository yet in ${escapeHtml(shortenPath(appConfig.workspace_dir))}.</div>
+          <button class="pop-item" onclick="execGitAction('init')">
+            <div class="pop-item-main"><div class="pop-item-title">Initialize Git Repo (main)</div></div>
+            ${ICON.branch}
+          </button>`;
+        positionPopover(anchorEl, false);
+        return;
+      }
+      pop.innerHTML = `
+        <div class="pop-section-label">Git · ${escapeHtml(g.branch || "main")} (${g.changed_count} changed)</div>
+        ${g.status ? `<pre style="margin:4px 8px;padding:6px 8px;background:#0b0b0e;border:1px solid var(--border);border-radius:7px;font-family:var(--font-mono);font-size:10.5px;max-height:110px;overflow:auto;color:var(--text-secondary)">${escapeHtml(g.status)}</pre>` : ""}
+        <div style="padding:4px 8px;display:flex;flex-direction:column;gap:6px">
+          <input id="gitCommitInput" class="field-input" type="text" placeholder="Commit message..." />
+          <div style="display:flex;gap:5px">
+            <button class="btn-solid-sm" onclick="execGitAction('commit')">Commit</button>
+            <button class="btn-ghost-sm" onclick="execGitAction('commit_push')">Commit &amp; Push</button>
+          </div>
+        </div>
+        <div class="pop-divider"></div>
+        <button class="pop-item" onclick="execGitAction('pull')"><div class="pop-item-main"><div class="pop-item-title">Git Pull (--rebase)</div></div></button>
+        <button class="pop-item" onclick="execGitAction('push')"><div class="pop-item-main"><div class="pop-item-title">Git Push</div></div></button>
+      `;
+      positionPopover(anchorEl, false);
+    }
+
+    async function execGitAction(kind) {
+      const msg = document.getElementById("gitCommitInput")?.value || "";
+      closePopover();
+      try {
+        if (kind === "commit_push") {
+          await api("/api/git/action", "POST", { action: "commit", message: msg });
+          const p = await api("/api/git/action", "POST", { action: "push" });
+          showToast(p.output || "Committed & pushed", "ok", 3400);
+        } else {
+          const r = await api("/api/git/action", "POST", { action: kind, message: msg });
+          showToast(r.output || `Git ${kind} succeeded`, "ok", 3400);
+        }
+        refreshGitBadge();
+      } catch (e) {
+        showToast(`Git ${kind}: ${e.message}`, "err", 5000);
+      }
+    }
+
+    async function openFileInspector(initialPath = null) {
+      const ov = document.getElementById("fileOverlay");
+      ov.classList.add("open");
+      const data = await api("/api/workspace/files");
+      document.getElementById("fileModalTitle").textContent = `Files · ${shortenPath(data.workspace_dir)}`;
+      const tree = document.getElementById("fileTreeCol");
+      tree.innerHTML = "";
+      const files = data.files || [];
+      if (files.length === 0) {
+        tree.innerHTML = `<div style="padding:10px;color:var(--text-muted);font-size:12px">No files yet</div>`;
+        document.getElementById("fileCodeCol").textContent = "(empty workspace)";
+        return;
+      }
+      files.forEach(f => {
+        const item = document.createElement("div");
+        item.className = "project-item";
+        item.onclick = () => loadInspectedFile(f.path, item);
+        item.innerHTML = `<span class="project-item-name" style="font-family:var(--font-mono);font-size:11px">${escapeHtml(f.path)}</span>`;
+        tree.appendChild(item);
+      });
+      const target = initialPath || files[0].path;
+      loadInspectedFile(target, null);
+    }
+
+    async function loadInspectedFile(relPath, rowEl) {
+      document.querySelectorAll("#fileTreeCol .project-item").forEach(el => el.classList.remove("active"));
+      if (rowEl) rowEl.classList.add("active");
+      try {
+        const res = await api(`/api/workspace/file?path=${encodeURIComponent(relPath)}`);
+        currentInspectedFileText = res.content || "";
+        document.getElementById("fileModalTitle").textContent = relPath;
+        document.getElementById("fileCodeCol").innerHTML = highlightCode(currentInspectedFileText);
+      } catch (e) {
+        document.getElementById("fileCodeCol").textContent = e.message;
+      }
+    }
+
+    function copyCurrentInspectedFile() {
+      copyText(currentInspectedFileText, document.getElementById("copyOpenFileBtn"));
+    }
+
+    function closeFileInspector() {
+      document.getElementById("fileOverlay").classList.remove("open");
+    }
+
+    function appendServerPreviewCard(evt) {
+      const pane = document.getElementById("messagesPane");
+      if (pane.querySelector(".hero")) pane.innerHTML = "";
+      const row = document.createElement("div");
+      row.className = "msg-row assistant";
+      const shotHtml = evt.preview_image_url
+        ? `<img class="preview-shot" src="${escapeHtml(evt.preview_image_url)}" alt="Live App Preview" />`
+        : "";
+      const diagHtml = evt.diagnostics
+        ? `<div style="padding:8px 13px;font-family:var(--font-mono);font-size:11px;color:var(--amber);border-bottom:1px solid var(--border);white-space:pre-wrap">${escapeHtml(evt.diagnostics)}</div>`
+        : "";
+      row.innerHTML = `
+        <div class="preview-card ${evt.healthy === false ? 'warn' : ''}">
+          <div class="preview-card-head">
+            <a class="preview-url-badge" href="${escapeHtml(evt.url)}" target="_blank" rel="noopener">
+              <span class="pulse-dot ${evt.healthy === false ? '' : 'ok'}"></span>
+              <span>${escapeHtml(evt.url)}</span>
+            </a>
+            <span class="pop-badge" style="color:${evt.healthy === false ? 'var(--amber)' : 'var(--emerald)'}">${evt.healthy === false ? "Runtime Warning" : "✓ Verified Live"}</span>
+          </div>
+          ${shotHtml}
+          ${diagHtml}
+          <div class="preview-actions">
+            <button class="btn-solid-sm" style="flex:0 0 auto;padding:0 12px" onclick="openPreviewUrl('${escapeHtml(evt.url)}', true)">Open in App Browser</button>
+            <button class="btn-ghost-sm" onclick="openPreviewUrl('${escapeHtml(evt.url)}', false)">Open in Browser</button>
+            <button class="btn-ghost-sm" onclick="copyText('${escapeHtml(evt.url)}', this)">${ICON.copy} Copy URL</button>
+            <button class="btn-ghost-sm" onclick="openFileInspector()">Inspect Files</button>
+          </div>
+        </div>
+      `;
+      pane.appendChild(row);
+      pane.scrollTop = pane.scrollHeight;
+    }
+
+    /* ================= CHATS ================= */
+    // Coalesced: any number of calls within one frame → a single fetch + render.
+    let _chatsRefresh = null;
+    function refreshChats() {
+      if (_chatsRefresh) return _chatsRefresh;
+      _chatsRefresh = new Promise(r => requestAnimationFrame(r)).then(async () => {
+        try {
+          const data = await api("/api/chats");
+          chats = data.chats || [];
+          renderChatList();
+          updateHeaderTitle();
+        } finally {
+          _chatsRefresh = null;
+        }
+      });
+      return _chatsRefresh;
+    }
+
+    // Sidebar sync when chats/projects/workspace change anywhere (API, agent, other window).
+    let _sidebarTimer = 0;
+    function scheduleSidebarSync() {
+      clearTimeout(_sidebarTimer);
+      _sidebarTimer = setTimeout(async () => {
+        try {
+          const [st, pj] = await Promise.all([api("/api/state"), api("/api/projects")]);
+          appConfig = st.config || appConfig;
+          projects = pj.projects || [];
+          renderProjects(projects);
+          syncModelAndThinkingPills();
+          await refreshChats();
+        } catch (_) {}
+      }, 40);
+    }
+
+    // Frame-batched painting: high-frequency events update state, the DOM is touched once per frame.
+    const _frameJobs = new Map();
+    function paintNextFrame(key, fn) {
+      const had = _frameJobs.has(key);
+      _frameJobs.set(key, fn);
+      if (had) return;
+      requestAnimationFrame(() => { const f = _frameJobs.get(key); _frameJobs.delete(key); if (f) f(); });
+    }
+
+    function renderChatList() {
+      const q = (document.getElementById("chatSearchInput").value || "").trim().toLowerCase();
+      const filtered = q ? chats.filter(c => (c.title || "").toLowerCase().includes(q)) : chats;
+      const list = document.getElementById("chatList");
+      list.innerHTML = "";
+      if (filtered.length === 0) {
+        list.innerHTML = `<div class="chat-empty-note">${q ? "No matching sessions" : "No sessions for this Gmail yet"}</div>`;
+        return;
+      }
+      filtered.forEach(c => {
+        const row = document.createElement("div");
+        row.className = "chat-item" + (c.id === activeChatId ? " active" : "");
+        row.onclick = () => selectChat(c.id);
+        row.innerHTML = `
+          <span class="chat-item-title">${escapeHtml(c.title)}</span>
+          <button class="chat-item-del" title="Delete session" onclick="event.stopPropagation(); removeChat('${c.id}')">${ICON.trash}</button>
+        `;
+        list.appendChild(row);
+      });
+    }
+
+    function updateHeaderTitle() {
+      const active = chats.find(c => c.id === activeChatId);
+      document.getElementById("chatHeaderTitle").textContent = active ? active.title : "New Session";
+    }
+
+    function startRenameActiveChat() {
+      if (!activeChatId) return;
+      const el = document.getElementById("chatHeaderTitle");
+      const current = el.textContent;
+      const inp = document.createElement("input");
+      inp.className = "chat-header-title-input";
+      inp.value = current;
+      const finish = async (save) => {
+        const next = inp.value.trim();
+        inp.replaceWith(el);
+        if (save && next && next !== current) {
+          try {
+            await api(`/api/chats/${activeChatId}`, "PATCH", { title: next });
+            el.textContent = next;
+            await refreshChats();
+          } catch (e) { showToast(e.message, "err"); }
+        }
+      };
+      inp.onkeydown = (e) => {
+        if (e.key === "Enter") finish(true);
+        else if (e.key === "Escape") finish(false);
+      };
+      inp.onblur = () => finish(true);
+      el.replaceWith(inp);
+      inp.focus();
+      inp.select();
+    }
+
+    async function createNewChat() {
+      const data = await api("/api/chats", "POST", {});
+      activeChatId = data.chat.id;
+      activeMessages = [];
+      await refreshChats();
+      renderEmptyHero();
+      document.getElementById("promptInput").focus();
+    }
+
+    async function removeChat(id) {
+      await api(`/api/chats/${id}`, "DELETE");
+      if (activeChatId === id) activeChatId = null;
+      await refreshChats();
+      if (chats.length > 0) await selectChat(chats[0].id);
+      else renderEmptyHero();
+    }
+
+    async function selectChat(id) {
+      activeChatId = id;
+      renderChatList();
+      updateHeaderTitle();
+      const data = await api(`/api/chats/${id}`);
+      activeMessages = data.messages || [];
+      if (data.workspace_dir) {
+        appConfig.workspace_dir = data.workspace_dir;
+      }
+      updateContextMeter(data.estimated_tokens || 0);
+      syncModelAndThinkingPills();
+      renderMessagesList();
+    }
+
+    /* ================= MESSAGES RENDER ================= */
+    function renderEmptyHero() {
+      const acct = getActiveAccount();
+      const acctName = acct ? (acct.email || acct.label) : "Primary Gmail";
+      const tier = acct?.plan_tier ? ` · ${acct.plan_tier}` : "";
+      const unlocked = (models || []).filter(m => (m.availability?.state || "available") === "available").length;
+      document.getElementById("messagesPane").innerHTML = `
+        <div class="hero">
+          <div class="hero-badge">
+            <span class="pulse-dot ${acct?.auth === 'authenticated' ? 'ok' : ''}"></span>
+            <span>${escapeHtml(acctName)}${escapeHtml(tier)} · ${unlocked} models unlocked</span>
+          </div>
+          <h1>What are we building?</h1>
+          <p>Hyper-Build auto-promotes your highest unlocked Gemini model, architects a full file manifest, synthesizes &amp; harvests every file, runs real builds &amp; headless browser verification, and hands you a live localhost URL.</p>
+          <div class="starter-grid">
+            <button class="starter-card" onclick="useStarter('Build me a sleek dark-mode Kanban &amp; Pomodoro productivity web app with drag-and-drop columns, priority tags, focus timer, and localStorage persistence.')">
+              <div class="starter-icon">${ICON.sparkle}</div>
+              <div class="starter-title">Build Full Web App</div>
+              <div class="starter-desc">End-to-end Hyper-Build with live localhost server &amp; verification.</div>
+            </button>
+            <button class="starter-card" onclick="useStarter('Inspect the workspace files, explain the project architecture, and point out any bugs or improvements.')">
+              <div class="starter-icon">${ICON.terminal}</div>
+              <div class="starter-title">Audit Workspace</div>
+              <div class="starter-desc">Map the codebase and spot issues with local tools.</div>
+            </button>
+            <button class="starter-card" onclick="useStarter('Run the project tests or build command, inspect any errors, and fix them cleanly.')">
+              <div class="starter-icon">${ICON.branch}</div>
+              <div class="starter-title">Verify &amp; Self-Heal</div>
+              <div class="starter-desc">Execute checks and patch compiler/runtime failures automatically.</div>
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    function useStarter(text) {
+      const inp = document.getElementById("promptInput");
+      inp.value = text;
+      inp.focus();
+      handleSendOrStop();
+    }
+
+    function renderMessagesList() {
+      const pane = document.getElementById("messagesPane");
+      if (!activeMessages || activeMessages.length === 0) {
+        renderEmptyHero();
+        return;
+      }
+      pane.innerHTML = "";
+      activeMessages.forEach(m => appendMessageDom(m));
+      pane.scrollTop = pane.scrollHeight;
+    }
+
+    function renderAttachmentChipsHtml(attachments) {
+      if (!attachments || attachments.length === 0) return "";
+      const chips = attachments.map(a => {
+        const thumb = a.is_image && a.preview_url
+          ? `<img class="msg-att-thumb" src="${escapeHtml(a.preview_url)}" alt="" />`
+          : ICON.file;
+        return `<div class="msg-att-chip">${thumb}<span>${escapeHtml(a.name)}</span></div>`;
+      }).join("");
+      return `<div class="msg-attachments">${chips}</div>`;
+    }
+
+    async function killAllServers(btn) {
+      btn.disabled = true;
+      try {
+        const r = await api("/api/servers/kill_all", "POST", {});
+        runningServers = r.servers || [];
+        syncRunningServersUI();
+        renderProjects(projects);
+        showToast(r.stopped && r.stopped.length ? `Stopped: ${r.stopped.join(", ")}` : "No server was running", "ok", 3500);
+      } catch (e) {
+        showToast(`Couldn't stop the server: ${e.message}`, "err");
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    /* ---- Work log grouping ---- */
+    function isPlanJson(text) {
+      const t = (text || "").trim().replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/, "").trim();
+      if (!t.startsWith("{") || !t.endsWith("}")) return null;
+      try {
+        const o = JSON.parse(t);
+        return (o && Array.isArray(o.files) && ("stack" in o || "mode" in o)) ? o : null;
+      } catch (_) { return null; }
+    }
+    function workLogFor(pane) {
+      const last = pane.lastElementChild;
+      if (last && last.classList.contains("wl-row")) return last.querySelector(".work-log");
+      const row = document.createElement("div");
+      row.className = "msg-row assistant wl-row";
+      row.innerHTML = `<details class="work-log${isGenerating ? " running" : ""}"><summary><span class="wl-chev">${ICON.chev}</span><span class="wl-live"></span><span class="wl-title">Work log</span><span class="wl-count"></span><span class="wl-bad"></span></summary><div class="wl-body"></div></details>`;
+      pane.appendChild(row);
+      return row.querySelector(".work-log");
+    }
+    function refreshWorkLogSummary(log) {
+      const items = log.querySelectorAll(".wl-body > *");
+      const bad = log.querySelectorAll(".wl-body > .tool-card.err").length;
+      const steps = items.length;
+      log.querySelector(".wl-count").textContent = `${steps} step${steps === 1 ? "" : "s"}`;
+      log.querySelector(".wl-bad").textContent = bad ? `${bad} issue${bad === 1 ? "" : "s"} fixed or flagged` : "";
+    }
+    function settleWorkLogs() {
+      document.querySelectorAll(".work-log.running").forEach(l => l.classList.remove("running"));
+    }
+
+    function appendMessageDom(m) {
+      const pane = document.getElementById("messagesPane");
+      if (pane.querySelector(".hero")) pane.innerHTML = "";
+
+      const row = document.createElement("div");
+      row.className = `msg-row ${m.role === "user" ? "user" : "assistant"}`;
+      if (m.id) row.dataset.msgId = m.id;
+
+      if (m.role === "user") {
+        let atts = [];
+        try { atts = JSON.parse(m.attachments_json || "[]"); } catch (_) {}
+        const b64 = btoa(unescape(encodeURIComponent(m.content || "")));
+        row.innerHTML = `
+          <div class="user-bubble-wrap">
+            ${renderAttachmentChipsHtml(atts)}
+            <div class="user-bubble">${escapeHtml(m.content)}</div>
+            <div class="msg-actions">
+              ${m.id ? `<button class="action-chip" onclick="startInlineEdit('${m.id}')" title="Edit prompt & revert in Gemini">${ICON.edit} Edit</button>` : ""}
+              ${m.id ? `<button class="action-chip" onclick="triggerRetry('${m.id}', 'try_again', null, false)" title="Retry from this prompt">${ICON.retry} Retry</button>` : ""}
+              <button class="action-chip" onclick="copyEncoded(this, '${b64}')">${ICON.copy} Copy</button>
+            </div>
+          </div>
+        `;
+      } else if (m.role === "tool" || (m.role === "assistant" && isPlanJson(m.content))) {
+        const log = workLogFor(pane);
+        const body = log.querySelector(".wl-body");
+        const plan = m.role === "assistant" ? isPlanJson(m.content) : null;
+        if (plan) {
+          const el = document.createElement("div");
+          el.className = "wl-plan";
+          const files = (plan.files || []).map(f => `<li><code>${escapeHtml(f.path || "")}</code>${f.purpose ? ` · ${escapeHtml(f.purpose)}` : ""}</li>`).join("");
+          el.innerHTML = `<b>Plan</b>${plan.name ? ` · ${escapeHtml(plan.name)}` : ""} · ${(plan.files || []).length} file${(plan.files || []).length === 1 ? "" : "s"}${files ? `<ul>${files}</ul>` : ""}`;
+          body.appendChild(el);
+          refreshWorkLogSummary(log);
+          return log.closest(".msg-row");
+        }
+        let meta = {};
+        try { meta = JSON.parse(m.tool_meta_json || "{}"); } catch (_) {}
+        const diffHtml = meta.diff ? `\n\n${formatDiff(meta.diff)}` : "";
+        row.innerHTML = `
+          <div class="tool-card ${meta.success === false ? "err" : ""}">
+            <div class="tool-head" onclick="const b=this.nextElementSibling; b.style.display=b.style.display==='none'?'block':'none'">
+              <div class="tool-head-left">
+                ${ICON.terminal}
+                <span>${escapeHtml(meta.tool || "workspace")}</span>
+              </div>
+              <span class="tool-status-pill">${meta.success === false ? "Failed" : "OK"}</span>
+            </div>
+            <div class="tool-body" style="display:none">${escapeHtml(m.content)}${diffHtml}</div>
+          </div>
+        `;
+        const card = row.firstElementChild;
+        body.appendChild(card);
+        refreshWorkLogSummary(log);
+        return log.closest(".msg-row");
+      } else {
+        const b64 = btoa(unescape(encodeURIComponent(m.content || "")));
+        const thoughtHtml = m.thinking_text ? `
+          <div class="thought-drawer">
+            <div class="thought-summary" onclick="this.parentElement.classList.toggle('open')">
+              <span>Thought process</span>
+              ${ICON.chev}
+            </div>
+            <div class="thought-body">${escapeHtml(m.thinking_text)}</div>
+          </div>` : "";
+        const metaParts = [];
+        if (m.model_used) metaParts.push(m.model_used);
+        if (m.elapsed_ms) metaParts.push(`${(m.elapsed_ms / 1000).toFixed(1)}s`);
+        if (m.method === "native_redo") metaParts.push("Gemini Redo");
+        else if (m.method === "edit_in_place") metaParts.push("In-Place Revert");
+        else if (m.method === "clean_branch") metaParts.push("Clean Branch");
+
+        row.innerHTML = `
+          <div class="assistant-card">
+            <div class="assistant-header">
+              <span class="assistant-dot">${ICON.sparkle}</span>
+              <span>${escapeHtml(metaParts.join(" · ") || "Gemini")}</span>
+            </div>
+            ${thoughtHtml}
+            <div class="prose">${renderMarkdown(m.content)}</div>
+            <div class="msg-actions pinned">
+              ${m.id ? `<button class="action-chip" onclick="triggerRetry('${m.id}', 'try_again', null, false)" title="Retry response inside Gemini">${ICON.retry} Retry</button>` : ""}
+              ${m.id ? `<button class="action-chip" onclick="openRetryPopover(this, '${m.id}')" title="More retry options or switch Gmail">${ICON.chev}</button>` : ""}
+              <button class="action-chip" onclick="copyEncoded(this, '${b64}')">${ICON.copy} Copy</button>
+            </div>
+          </div>
+        `;
+      }
+
+      pane.appendChild(row);
+      return row;
+    }
+
+    /* ================= INLINE EDIT & RETRY ================= */
+    function startInlineEdit(msgId) {
+      if (isGenerating) return;
+      const msg = activeMessages.find(m => m.id === msgId);
+      if (!msg) return;
+      const row = document.querySelector(`.msg-row[data-msg-id="${msgId}"]`);
+      if (!row) return;
+      const wrap = row.querySelector(".user-bubble-wrap");
+      wrap.innerHTML = `
+        <div class="user-edit-box">
+          <textarea id="editTa_${msgId}" class="user-edit-ta">${escapeHtml(msg.content)}</textarea>
+          <div class="user-edit-footer">
+            <button class="btn-ghost-sm" onclick="renderMessagesList()">Cancel</button>
+            <button class="btn-solid-sm" style="flex:0 0 auto;padding:0 12px" onclick="commitInlineEdit('${msgId}')">Save &amp; Revert in Gemini</button>
+          </div>
+        </div>
+      `;
+      const ta = document.getElementById(`editTa_${msgId}`);
+      ta.focus();
+      ta.setSelectionRange(ta.value.length, ta.value.length);
+      ta.onkeydown = (e) => {
+        if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); commitInlineEdit(msgId); }
+        else if (e.key === "Escape") renderMessagesList();
+      };
+    }
+
+    async function commitInlineEdit(msgId) {
+      const ta = document.getElementById(`editTa_${msgId}`);
+      const next = (ta?.value || "").trim();
+      if (!next) return;
+      setGeneratingState(true);
+      try {
+        await api(`/api/chats/${activeChatId}/edit`, "POST", { message_id: msgId, prompt: next });
+      } catch (e) {
+        setGeneratingState(false);
+        showToast(`Edit failed: ${e.message}`, "err");
+      }
+    }
+
+    async function triggerRetry(messageId, mode = "try_again", targetAccountId = null, forceBranch = false) {
+      closePopover();
+      if (isGenerating || !activeChatId) return;
+      setGeneratingState(true);
+      try {
+        await api(`/api/chats/${activeChatId}/retry`, "POST", {
+          message_id: messageId,
+          mode,
+          target_account_id: targetAccountId,
+          force_branch: forceBranch
+        });
+      } catch (e) {
+        setGeneratingState(false);
+        showToast(`Retry failed: ${e.message}`, "err");
+      }
+    }
+
+    /* ================= ATTACHMENTS ================= */
+    function renderStagedAttachments() {
+      const box = document.getElementById("stagedAttachments");
+      box.innerHTML = "";
+      box.classList.toggle("has-items", stagedAttachments.length > 0);
+      stagedAttachments.forEach((a, idx) => {
+        const chip = document.createElement("div");
+        chip.className = "staged-chip";
+        const thumb = a.is_image && a.preview_url
+          ? `<img src="${escapeHtml(a.preview_url)}" alt="" />`
+          : ICON.file;
+        chip.innerHTML = `${thumb}<span>${escapeHtml(a.name)}</span><button onclick="removeStagedAttachment(${idx})" title="Remove">×</button>`;
+        box.appendChild(chip);
+      });
+    }
+
+    function removeStagedAttachment(idx) {
+      stagedAttachments.splice(idx, 1);
+      renderStagedAttachments();
+    }
+
+    async function uploadSingleFile(file) {
+      const dataUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+      const res = await api("/api/attachments", "POST", {
+        filename: file.name || `pasted-${Date.now()}.png`,
+        mime_type: file.type || "application/octet-stream",
+        data_base64: dataUrl
+      });
+      stagedAttachments.push(res.attachment);
+      renderStagedAttachments();
+    }
+
+    async function handleFileSelect(fileList) {
+      if (!fileList || fileList.length === 0) return;
+      for (const f of Array.from(fileList)) {
+        try {
+          await uploadSingleFile(f);
+        } catch (e) {
+          showToast(`Upload failed (${f.name}): ${e.message}`, "err");
+        }
+      }
+      document.getElementById("filePicker").value = "";
+    }
+
+    /* ================= SEND / STOP ================= */
+    function setGeneratingState(gen) {
+      isGenerating = gen;
+      const btn = document.getElementById("sendStopBtn");
+      const timerEl = document.getElementById("streamTimer");
+      if (gen) {
+        btn.classList.add("stop");
+        btn.innerHTML = ICON.stop;
+        btn.title = "Stop Generation";
+        streamStartedAt = Date.now();
+        timerEl.textContent = "0.0s";
+        timerEl.classList.add("active");
+        clearInterval(streamTimerInterval);
+        streamTimerInterval = setInterval(() => {
+          timerEl.textContent = `${((Date.now() - streamStartedAt) / 1000).toFixed(1)}s`;
+        }, 100);
+      } else {
+        btn.classList.remove("stop");
+        btn.innerHTML = ICON.send;
+        btn.title = "Send (Enter)";
+        clearInterval(streamTimerInterval);
+        timerEl.classList.remove("active");
+        streamingWrap = null;
+      }
+    }
+
+    async function handleSendOrStop() {
+      if (isGenerating) {
+        await api("/api/stop", "POST");
+        setGeneratingState(false);
+        return;
+      }
+      const input = document.getElementById("promptInput");
+      const prompt = input.value.trim();
+      if (!prompt && stagedAttachments.length === 0) return;
+
+      if (!activeChatId) {
+        const created = await api("/api/chats", "POST", { reuse_for_workspace: true });
+        activeChatId = created.chat.id;
+        await refreshChats();
+      }
+
+      if (appConfig.agent_mode && appConfig.hyper_build_mode) {
+        document.getElementById("harvestStrip").innerHTML = "";
+        document.getElementById("missionTerm").textContent = "";
+      }
+
+      const attachmentsToSend = stagedAttachments.slice();
+      stagedAttachments = [];
+      renderStagedAttachments();
+
+      input.value = "";
+      input.style.height = "auto";
+
+      const localUserMsg = {
+        id: null,
+        role: "user",
+        content: prompt || `[Attached ${attachmentsToSend.map(a => a.name).join(", ")}]`,
+        attachments_json: attachmentsToSend.length ? JSON.stringify(attachmentsToSend) : null
+      };
+      appendMessageDom(localUserMsg);
+      const pane = document.getElementById("messagesPane");
+      pane.scrollTop = pane.scrollHeight;
+
+      setGeneratingState(true);
+      try {
+        await api(`/api/chats/${activeChatId}/send`, "POST", {
+          prompt: prompt || "Please inspect the attached file(s).",
+          attachments: attachmentsToSend
+        });
+        setTimeout(async () => {
+          await refreshChats();
+          if (activeChatId && !isGenerating) {
+            const d = await api(`/api/chats/${activeChatId}`);
+            activeMessages = d.messages || [];
+          }
+        }, 500);
+      } catch (e) {
+        setGeneratingState(false);
+        showToast(`Send failed: ${e.message}`, "err");
+      }
+    }
+
+    /* ================= COMMAND PALETTE (Cmd+K) ================= */
+    function openCmdPalette() {
+      const ov = document.getElementById("cmdOverlay");
+      ov.classList.add("open");
+      const inp = document.getElementById("cmdInput");
+      inp.value = "";
+      cmdSelectedIdx = 0;
+      renderCmdItems();
+      setTimeout(() => inp.focus(), 15);
+    }
+
+    function closeCmdPalette() {
+      document.getElementById("cmdOverlay").classList.remove("open");
+    }
+
+    function buildCommandList() {
+      const list = [];
+      accounts.forEach(a => {
+        const lbl = a.email || a.label;
+        list.push({
+          title: `Switch Gmail → ${lbl}`,
+          cat: a.active ? "Active" : (a.plan_tier || "Account"),
+          run: () => switchGmailAccount(a.id)
+        });
+      });
+      (models || []).filter(m => (m.availability?.state || "available") !== "locked").forEach(m => {
+        list.push({
+          title: `Use Model → ${m.id === "auto" ? "Auto" : m.model_tag}`,
+          cat: "Model",
+          run: () => selectModel(m.id)
+        });
+      });
+      ["low", "medium", "high"].forEach(lvl => {
+        list.push({
+          title: `Thinking Effort → ${lvl[0].toUpperCase() + lvl.slice(1)}`,
+          cat: "Thinking",
+          run: () => selectThinking(lvl)
+        });
+      });
+      list.push(
+        { title: "Mode → Hyper Build (Dual-Agent File-by-File + Live Probe)", cat: "Mode", run: () => setAgenticMode("hyper") },
+        { title: "Mode → Interactive Agent", cat: "Mode", run: () => setAgenticMode("agent") },
+        { title: "Mode → Direct Chat", cat: "Mode", run: () => setAgenticMode("chat") },
+        { title: "Verify, Launch Dev Server & Probe in Headless Browser", cat: "Run", run: () => runManualVerify() },
+        { title: "Inspect Workspace Files", cat: "Files", run: () => openFileInspector() },
+        { title: "Smart Compact Active Conversation Context", cat: "Context", run: () => compactActiveChat() },
+        { title: "New Coding Session", cat: "⌘N", run: () => createNewChat() },
+        { title: "Add project folder…", cat: "Project", run: () => pickWorkspaceFolder() },
+        { title: "Add Another Gmail Account", cat: "Account", run: () => toggleAddAccountForm(true) },
+        { title: "Sync All Gmail Accounts in Background", cat: "Sync", run: () => syncAllAccounts() },
+        { title: "Toggle Chrome Visible / Invisible Background", cat: "Browser", run: () => toggleActiveChromeWindow() },
+        { title: "Open project folder…", cat: "Projects", run: () => pickWorkspaceFolder() }
+      );
+      return list;
+    }
+
+    function renderCmdItems() {
+      const q = (document.getElementById("cmdInput").value || "").trim().toLowerCase();
+      const all = buildCommandList();
+      cmdItems = q ? all.filter(it => it.title.toLowerCase().includes(q) || it.cat.toLowerCase().includes(q)) : all;
+      if (cmdSelectedIdx >= cmdItems.length) cmdSelectedIdx = 0;
+      const box = document.getElementById("cmdList");
+      box.innerHTML = "";
+      cmdItems.forEach((it, idx) => {
+        const row = document.createElement("div");
+        row.className = "cmd-item" + (idx === cmdSelectedIdx ? " selected" : "");
+        row.onclick = () => { closeCmdPalette(); it.run(); };
+        row.innerHTML = `<div class="cmd-item-left">${ICON.sparkle}<span>${escapeHtml(it.title)}</span></div><span class="cmd-cat">${escapeHtml(it.cat)}</span>`;
+        box.appendChild(row);
+      });
+    }
+
+
+    /* ================= IN-WINDOW DEV BROWSER ================= */
+    let devStatus = { available: false, visible: false, url: "", title: "", loading: false };
+    let devAgentTimer = null;
+
+    function renderDevBrowser() {
+      document.querySelector(".app").classList.toggle("dev-open", !!devStatus.visible);
+      document.getElementById("devBrowserBtn").classList.toggle("active", !!devStatus.visible);
+      const input = document.getElementById("devUrlInput");
+      const shown = devStatus.url && devStatus.url !== "about:blank" ? devStatus.url : "";
+      if (document.activeElement !== input) input.value = shown;
+      const dot = document.getElementById("devLoadDot");
+      dot.className = "dev-load-dot" + (devStatus.loading ? " loading" : shown ? " ok" : "");
+      document.getElementById("devStage").textContent = devStatus.available
+        ? "Type an address above, or ask the agent to open what it built."
+        : "The in-app browser needs the desktop app.";
+      if (devStatus.visible) {
+        embeddedVisible = false;
+        syncModelAndThinkingPills();
+      }
+    }
+
+    async function devBrowserAction(action, url) {
+      try {
+        const res = await api("/api/devbrowser", "POST", url === undefined ? { action } : { action, url });
+        if (action === "hide") { devStatus.visible = false; renderDevBrowser(); }
+        return res;
+      } catch (e) {
+        showToast(`Browser: ${e.message}`, "error", 4000);
+      }
+    }
+
+    function devBrowserGo() {
+      const input = document.getElementById("devUrlInput");
+      const raw = input.value.trim();
+      if (!raw) return;
+      input.blur();
+      devBrowserAction("navigate", raw);
+    }
+
+    function markAgentDriving() {
+      const tag = document.getElementById("devAgentTag");
+      tag.classList.add("on");
+      clearTimeout(devAgentTimer);
+      devAgentTimer = setTimeout(() => tag.classList.remove("on"), 2500);
+    }
+
+    async function loadDevBrowserStatus() {
+      try {
+        const res = await api("/api/devbrowser");
+        devStatus = res.status || devStatus;
+        renderDevBrowser();
+      } catch (_) {}
+    }
+
+    document.addEventListener("keydown", (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.shiftKey && (e.key === "b" || e.key === "B")) {
+        e.preventDefault();
+        devBrowserAction("toggle");
+      }
+    });
+
+    /* ================= WEBSOCKET LIVE EVENTS ================= */
+    function connectWebSocket() {
+      const proto = location.protocol === "https:" ? "wss:" : "ws:";
+      const ws = new WebSocket(`${proto}//${location.host}/ws`);
+      ws.onmessage = async (ev) => {
+        const evt = JSON.parse(ev.data);
+        const pane = document.getElementById("messagesPane");
+
+        if ((evt.type === "tool_execution_start" || evt.type === "tool_execution_result") && (evt.tool_name || "").startsWith("browser_")) {
+          markAgentDriving();
+        }
+
+        if (evt.type === "dev_browser_state") {
+          devStatus = evt.status;
+          renderDevBrowser();
+        } else if (evt.type === "status_update") {
+          updateAuthBadge(evt.auth, evt.status_text);
+        } else if (evt.type === "accounts_updated") {
+          renderAccounts(evt.accounts, evt.active_account_id);
+        } else if (evt.type === "models_updated") {
+          models = evt.models || models;
+          if (evt.thinking_level) appConfig.thinking_level = evt.thinking_level;
+          const selModel = models.find(m => m.selected);
+          if (selModel && !isGenerating) appConfig.active_model_id = selModel.id;
+          supportedThinking = evt.supported_thinking_levels || supportedThinking;
+          syncModelAndThinkingPills();
+        } else if (evt.type === "build_phase" && evt.chat_id === activeChatId) {
+          const mc = document.getElementById("missionCard");
+          paintNextFrame("phase", () => {
+            mc.classList.add("open");
+            document.getElementById("missionTitle").textContent = evt.title;
+            document.getElementById("missionDetail").textContent = evt.detail;
+            document.getElementById("missionBarFill").style.transform = `scaleX(${Math.max(0.04, (evt.progress_pct || 10) / 100)})`;
+            document.getElementById("missionModelBadge").textContent = evt.model_used;
+          });
+          if (evt.workspace_dir && evt.workspace_dir !== appConfig.workspace_dir) {
+            appConfig.workspace_dir = evt.workspace_dir;
+            api("/api/projects").then(p => { projects = p.projects || []; syncModelAndThinkingPills(); }).catch(() => {});
+          }
+          if (evt.phase === "complete" || evt.phase === "warning") {
+            settleWorkLogs();
+            setTimeout(() => mc.classList.remove("open"), evt.phase === "complete" ? 1800 : 6000);
+            setGeneratingState(false);
+            refreshChats();
+            refreshGitBadge();
+          }
+        } else if (evt.type === "artifact_harvested" && evt.chat_id === activeChatId) {
+          const strip = document.getElementById("harvestStrip");
+          const existing = Array.from(strip.querySelectorAll(".harvest-chip")).find(c => c.dataset.path === evt.path);
+          if (!existing) {
+            const chip = document.createElement("button");
+            chip.className = "harvest-chip";
+            chip.dataset.path = evt.path;
+            chip.onclick = () => openFileInspector(evt.path);
+            chip.innerHTML = `${ICON.check}<span>${escapeHtml(evt.path)}</span><span style="color:var(--text-muted)">${escapeHtml(evt.source_kind)}</span>`;
+            strip.appendChild(chip);
+          }
+          refreshGitBadge();
+        } else if (evt.type === "terminal_line") {
+          (window._termBuf ||= []).push(evt.line);
+          paintNextFrame("term", () => {
+            const term = document.getElementById("missionTerm");
+            const lines = window._termBuf.splice(0);
+            if (!term || !lines.length) return;
+            let t = (term.textContent ? term.textContent + "\n" : "") + lines.join("\n");
+            if (t.length > 8000) t = t.slice(-8000);
+            term.textContent = t;
+            term.scrollTop = term.scrollHeight;
+          });
+        } else if (evt.type === "server_ready") {
+          api("/api/servers").then(s => { runningServers = s.servers || []; syncRunningServersUI(); renderProjects(projects); });
+          if (!evt.chat_id || evt.chat_id === activeChatId || evt.chat_id === "manual_verify") {
+            appendServerPreviewCard(evt);
+          }
+        } else if (evt.type === "context_compacted" && evt.chat_id === activeChatId) {
+          updateContextMeter(evt.after_tokens);
+          showToast(`Auto-compacted session (${evt.before_tokens} → ${evt.after_tokens} tok) — continuing in same project`, "ok", 4200);
+        } else if (evt.type === "chat_reloaded" && evt.chat_id === activeChatId) {
+          streamingWrap = null;
+          const d = await api(`/api/chats/${activeChatId}`);
+          activeMessages = d.messages || [];
+          updateContextMeter(d.estimated_tokens || 0);
+          renderMessagesList();
+        } else if (evt.type === "turn_notice" && evt.chat_id === activeChatId) {
+          showToast(evt.message, evt.kind === "branch" ? "warn" : "ok", 3800);
+        } else if (evt.type === "chats_changed") {
+          scheduleSidebarSync();
+        } else if (evt.type === "stream_delta" && evt.chat_id === activeChatId) {
+          if (evt.message_id && evt.message_id.startsWith("subagent_")) {
+            const text = evt.full_text || "";
+            paintNextFrame("subagent", () => {
+              const kb = (text.length / 1024).toFixed(1);
+              let lines = 1; for (let i = 0; i < text.length; i++) if (text.charCodeAt(i) === 10) lines++;
+              document.getElementById("missionCard").classList.add("open");
+              document.getElementById("missionDetail").textContent = `Writing code (${lines} lines · ${kb} KB)...`;
+            });
+            return;
+          }
+          if (pane.querySelector(".hero")) pane.innerHTML = "";
+          if (!streamingWrap) {
+            const row = document.createElement("div");
+            row.className = "msg-row assistant";
+            row.innerHTML = `
+              <div class="assistant-card">
+                <div class="assistant-header">
+                  <span class="assistant-dot">${ICON.sparkle}</span>
+                  <span>Streaming</span>
+                  <span class="streaming-pulse"></span>
+                </div>
+                <div class="prose"></div>
+              </div>`;
+            pane.appendChild(row);
+            streamingWrap = row;
+          }
+          const fullText = evt.full_text;
+          paintNextFrame("stream", () => {
+            if (!streamingWrap) return;
+            const stick = pane.scrollHeight - pane.scrollTop - pane.clientHeight < 80;
+            streamingWrap.querySelector(".prose").innerHTML = renderMarkdown(fullText);
+            if (stick) pane.scrollTop = pane.scrollHeight;
+          });
+        } else if (evt.type === "assistant_message_complete" && evt.chat_id === activeChatId) {
+          if (streamingWrap) {
+            streamingWrap.remove();
+            streamingWrap = null;
+          }
+          if (evt.model_used) appConfig.active_model_id = evt.model_used;
+          const completedMsg = {
+            id: evt.db_message_id,
+            role: "assistant",
+            content: evt.content,
+            thinking_text: evt.thinking_text,
+            model_used: evt.model_used,
+            elapsed_ms: evt.elapsed_ms,
+            method: evt.method
+          };
+          appendMessageDom(completedMsg);
+          api(`/api/chats/${activeChatId}`).then(d => {
+            activeMessages = d.messages || [];
+            updateContextMeter(d.estimated_tokens || 0);
+            const userRows = pane.querySelectorAll(".msg-row.user");
+            const dbUsers = activeMessages.filter(x => x.role === "user");
+            userRows.forEach((r, idx) => {
+              if (!r.dataset.msgId && dbUsers[idx]) {
+                r.dataset.msgId = dbUsers[idx].id;
+                const actions = r.querySelector(".msg-actions");
+                if (actions && !actions.querySelector("[onclick^='startInlineEdit']")) {
+                  const id = dbUsers[idx].id;
+                  actions.insertAdjacentHTML("afterbegin",
+                    `<button class="action-chip" onclick="startInlineEdit('${id}')" title="Edit prompt & revert in Gemini">${ICON.edit} Edit</button>` +
+                    `<button class="action-chip" onclick="triggerRetry('${id}', 'try_again', null, false)" title="Retry from this prompt">${ICON.retry} Retry</button>`
+                  );
+                }
+              }
+            });
+          }).catch(() => {});
+
+          const isHyperMethod = evt.method && evt.method.startsWith("hyper_") && evt.method !== "hyper_summary";
+          if (!isHyperMethod && (!appConfig.agent_mode || !/<tool_call>/.test(evt.content))) {
+            setGeneratingState(false);
+          }
+          syncModelAndThinkingPills();
+          refreshChats();
+          api("/api/servers").then(r => { runningServers = r.servers || []; syncRunningServersUI(); }).catch(() => {});
+          pane.scrollTop = pane.scrollHeight;
+        } else if (evt.type === "tool_execution_result" && evt.chat_id === activeChatId) {
+          appendMessageDom({
+            role: "tool",
+            content: evt.output,
+            tool_meta_json: JSON.stringify({ tool: evt.tool_name, success: evt.success, diff: evt.diff })
+          });
+          pane.scrollTop = pane.scrollHeight;
+        } else if (evt.type === "rate_limit_notice") {
+          const fb = evt.fallback_model ? ` → Switching to ${evt.fallback_model}` : ` → Retrying in ${evt.wait_seconds}s`;
+          showToast(`Rate limit on ${evt.model_id}: ${evt.reason}${fb}`, "warn", 6000);
+          api("/api/state").then(d => {
+            appConfig = d.config;
+            models = d.models || models;
+            renderAccounts(d.accounts, d.active_account_id);
+            syncModelAndThinkingPills();
+          });
+        } else if (evt.type === "healer_notice") {
+          showToast(`Auto-healed DOM selector (${evt.component}, tier ${evt.tier})`, "info", 2800);
+        } else if (evt.type === "error") {
+          settleWorkLogs();
+          setGeneratingState(false);
+          showToast(evt.message, "err", 6500);
+          // The turn is over: never leave a "working…" card on screen.
+          const mc = document.getElementById("missionCard");
+          if (mc && mc.classList.contains("open")) {
+            document.getElementById("missionTitle").textContent = /stopped/i.test(evt.message || "") ? "Stopped" : "Stopped with an error";
+            document.getElementById("missionDetail").textContent = evt.message || "";
+            clearTimeout(window._missionHide);
+            window._missionHide = setTimeout(() => mc.classList.remove("open"), 1600);
+          }
+        }
+      };
+      ws.onclose = () => setTimeout(connectWebSocket, 1400);
+    }
+
+    /* ================= INIT & KEYBOARD SHORTCUTS ================= */
+    async function loadInitialState() {
+      const data = await api("/api/state");
+      appConfig = data.config;
+      activeAccountId = data.active_account_id || appConfig.active_account_id || "default";
+      models = data.models || [];
+      projects = data.projects || [];
+      runningServers = data.running_servers || [];
+      supportedThinking = data.supported_thinking || ["low", "medium", "high"];
+      embeddedVisible = !!appConfig.embedded_browser_visible;
+      loadDevBrowserStatus();
+
+      renderAccounts(data.accounts, activeAccountId);
+      syncModelAndThinkingPills();
+      updateAuthBadge(
+        data.auth,
+        data.auth === "authenticated"
+          ? "Background Ready"
+          : data.chrome_detected ? "Detecting background login..." : "Chrome not found"
+      );
+
+      await refreshChats();
+      if (chats.length > 0) await selectChat(chats[0].id);
+      else renderEmptyHero();
+    }
+
+    const promptEl = document.getElementById("promptInput");
+    promptEl.addEventListener("input", () => {
+      promptEl.style.height = "auto";
+      promptEl.style.height = Math.min(promptEl.scrollHeight, 200) + "px";
+    });
+    promptEl.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        handleSendOrStop();
+      }
+    });
+    // Paste screenshots / images directly into composer!
+    promptEl.addEventListener("paste", async (e) => {
+      const items = e.clipboardData?.items;
+      if (!items) return;
+      for (const item of items) {
+        if (item.kind === "file") {
+          const file = item.getAsFile();
+          if (file) {
+            e.preventDefault();
+            await uploadSingleFile(file);
+          }
+        }
+      }
+    });
+
+    // Drag & drop files anywhere onto the composer
+    const shellEl = document.getElementById("composerShell");
+    ["dragenter", "dragover"].forEach(ev => {
+      shellEl.addEventListener(ev, (e) => { e.preventDefault(); shellEl.classList.add("drag-over"); });
+    });
+    ["dragleave", "drop"].forEach(ev => {
+      shellEl.addEventListener(ev, (e) => { e.preventDefault(); shellEl.classList.remove("drag-over"); });
+    });
+    shellEl.addEventListener("drop", (e) => {
+      if (e.dataTransfer?.files?.length) handleFileSelect(e.dataTransfer.files);
+    });
+
+    document.getElementById("newAccountInput").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") { e.preventDefault(); submitAddAccount(); }
+      else if (e.key === "Escape") toggleAddAccountForm(false);
+    });
+    document.getElementById("newProjectInput")?.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") { e.preventDefault(); submitAddProject(); }
+      else if (e.key === "Escape") toggleAddProjectForm(false);
+    });
+    document.getElementById("workspaceInput").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") { e.preventDefault(); saveWorkspace(); }
+      else if (e.key === "Escape") toggleWorkspaceEdit(false);
+    });
+
+    // Global keyboard shortcuts (Cmd+K, Cmd+N, Cmd+B, Cmd+Palette nav)
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && document.getElementById("fileOverlay").classList.contains("open")) {
+        closeFileInspector();
+        return;
+      }
+      const ov = document.getElementById("cmdOverlay");
+      if (ov.classList.contains("open")) {
+        if (e.key === "Escape") { closeCmdPalette(); return; }
+        if (e.key === "ArrowDown") { e.preventDefault(); cmdSelectedIdx = (cmdSelectedIdx + 1) % Math.max(1, cmdItems.length); renderCmdItems(); return; }
+        if (e.key === "ArrowUp") { e.preventDefault(); cmdSelectedIdx = (cmdSelectedIdx - 1 + Math.max(1, cmdItems.length)) % Math.max(1, cmdItems.length); renderCmdItems(); return; }
+        if (e.key === "Enter" && cmdItems[cmdSelectedIdx]) { e.preventDefault(); const fn = cmdItems[cmdSelectedIdx].run; closeCmdPalette(); fn(); return; }
+      }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        openCmdPalette();
+      } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "n") {
+        e.preventDefault();
+        createNewChat();
+      } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "b") {
+        e.preventDefault();
+        toggleSidebar();
+      }
+    });
+
+    connectWebSocket();
+    loadInitialState();
+  
+    /* ================= FLIGHT RECORDER (no AI: raw interaction log → ~/.geminicode/logs) ================= */
+    (() => {
+      const queue = [];
+      const MAX_TEXT = 20000;
+      const clipText = (t) => (t || "").length > MAX_TEXT ? t.slice(0, MAX_TEXT) + `…[${t.length} chars]` : (t || "");
+      const describe = (el) => {
+        if (!el || el.nodeType !== 1) return null;
+        const target = el.closest("button, a, [role=button], [onclick], input, textarea, select, summary, label") || el;
+        const label = (target.getAttribute("aria-label") || target.getAttribute("title") || target.innerText || target.value || "").trim().replace(/\s+/g, " ").slice(0, 120);
+        return {
+          tag: target.tagName.toLowerCase(),
+          id: target.id || undefined,
+          cls: (typeof target.className === "string" ? target.className : "").slice(0, 80) || undefined,
+          label: label || undefined,
+          onclick: (target.getAttribute("onclick") || "").slice(0, 120) || undefined,
+        };
+      };
+      const push = (action, data) => {
+        queue.push({ action, at: new Date().toISOString(), chat: (typeof activeChatId !== "undefined" ? activeChatId : null), ...data });
+        if (queue.length >= 40) flush();
+      };
+      const flush = (beacon) => {
+        if (!queue.length) return;
+        const body = JSON.stringify({ events: queue.splice(0, queue.length) });
+        if (beacon && navigator.sendBeacon) { navigator.sendBeacon("/api/log", new Blob([body], { type: "application/json" })); return; }
+        fetch("/api/log", { method: "POST", headers: { "Content-Type": "application/json" }, body, keepalive: true }).catch(() => {});
+      };
+      setInterval(flush, 1500);
+      window.addEventListener("pagehide", () => flush(true));
+      document.addEventListener("click", (e) => push("click", { target: describe(e.target) }), true);
+      document.addEventListener("copy", (e) => push("copy", { target: describe(e.target), text: clipText(String(window.getSelection() || "")) }), true);
+      document.addEventListener("cut", (e) => push("cut", { target: describe(e.target), text: clipText(String(window.getSelection() || "")) }), true);
+      document.addEventListener("paste", (e) => {
+        const files = Array.from(e.clipboardData?.files || []).map(f => ({ name: f.name, type: f.type, size: f.size }));
+        push("paste", { target: describe(e.target), text: clipText(e.clipboardData?.getData("text") || ""), files });
+      }, true);
+      document.addEventListener("change", (e) => {
+        const t = e.target;
+        if (!t || !t.tagName) return;
+        const val = t.type === "checkbox" ? t.checked : (t.type === "password" ? "[hidden]" : clipText(String(t.value ?? "")).slice(0, 500));
+        push("change", { target: describe(t), value: val });
+      }, true);
+      document.addEventListener("keydown", (e) => {
+        if (["Meta", "Control", "Shift", "Alt"].includes(e.key)) return;
+        if (e.metaKey || e.ctrlKey || e.key === "Escape") push("shortcut", { key: [e.metaKey && "cmd", e.ctrlKey && "ctrl", e.shiftKey && "shift", e.altKey && "alt", e.key].filter(Boolean).join("+"), target: describe(e.target) });
+      }, true);
+      window.addEventListener("error", (e) => push("ui_error", { message: e.message, source: e.filename, line: e.lineno, col: e.colno, stack: e.error?.stack?.slice(0, 2000) }));
+      window.addEventListener("unhandledrejection", (e) => push("ui_unhandled_rejection", { reason: String(e.reason?.stack || e.reason).slice(0, 2000) }));
+      push("ui_loaded", { w: innerWidth, h: innerHeight });
+    })();
+  </script>
+</body>
+</html>

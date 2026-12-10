@@ -1,0 +1,52 @@
+[package]
+name = "geminicode"
+version = "0.1.0"
+edition = "2021"
+description = "A native desktop coding agent that runs on your Gemini subscription, with a built-in browser it can drive."
+license = "Apache-2.0"
+repository = "https://github.com/soufian3hm/geminicode"
+
+[features]
+default = ["desktop"]
+desktop = ["dep:tao", "dep:wry"]
+
+[lib]
+name = "geminicode"
+path = "src/lib.rs"
+
+[[bin]]
+name = "geminicode"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1.0"
+axum = { version = "0.7", features = ["ws", "json"] }
+base64 = "0.22"
+chrono = { version = "0.4", features = ["serde"] }
+dirs = "5.0"
+futures-util = "0.3"
+regex = "1.10"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+rusqlite = { version = "0.32", features = ["bundled"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+tokio = { version = "1.40", features = ["full"] }
+tokio-tungstenite = "0.24"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+uuid = { version = "1.10", features = ["v4", "serde"] }
+walkdir = "2.5"
+zip = { version = "2.2", default-features = false, features = ["deflate"] }
+
+# Native Cross-Platform Windowing & Dual Child WebViews
+tao = { version = "0.34.0", optional = true }
+wry = { version = "0.52.1", features = ["devtools"], optional = true }
+include_dir = "0.7.4"
+
+[dev-dependencies]
+tempfile = "3.12"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", features = ["NSApplication", "NSMenu", "NSMenuItem", "NSEvent"] }
+objc2-foundation = { version = "0.3", features = ["NSString"] }

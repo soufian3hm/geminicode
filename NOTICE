@@ -1,0 +1,6 @@
+GeminiCode
+Copyright 2026 GeminiCode contributors
+
+This product includes ideas and adapted code from Cline (https://github.com/cline/cline),
+licensed under the Apache License, Version 2.0: the apply_patch format and matcher,
+the command guard, and the skills format.

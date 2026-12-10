@@ -1,0 +1,14 @@
+/target
+/dist
+.DS_Store
+.ui-scout/
+.claude/
+.env*
+/index.html
+/mockups/
+ui/node_modules/
+ui/.next/
+ui/out/
+ui/next-env.d.ts
+ui/tsconfig.tsbuildinfo
+.playwright-mcp/
