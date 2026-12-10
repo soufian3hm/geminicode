@@ -1,3 +1,4 @@
+pub mod bundled;
 pub mod cdp;
 pub mod devpane;
 pub mod healer;

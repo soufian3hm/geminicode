@@ -109,6 +109,13 @@ fn guard_pid(pid: u32) -> Result<()> {
 }
 
 fn alive(pid: u32) -> bool {
+    if cfg!(windows) {
+        return std::process::Command::new("tasklist")
+            .args(["/FI", &format!("PID eq {pid}"), "/NH"])
+            .output()
+            .map(|o| String::from_utf8_lossy(&o.stdout).contains(&pid.to_string()))
+            .unwrap_or(false);
+    }
     std::process::Command::new("kill")
         .args(["-0", &pid.to_string()])
         .stderr(std::process::Stdio::null())
@@ -120,6 +127,15 @@ fn alive(pid: u32) -> bool {
 /// SIGTERM, wait up to 2s, then SIGKILL. Returns a one-line report.
 async fn terminate(pid: u32) -> String {
     let send = |sig: &str| {
+        if cfg!(windows) {
+            // taskkill has no signal levels: /F for the final kill, a polite close otherwise
+            let mut c = std::process::Command::new("taskkill");
+            c.args(["/T", "/PID", &pid.to_string()]);
+            if sig == "-KILL" || sig == "-9" {
+                c.arg("/F");
+            }
+            return c.stderr(std::process::Stdio::null()).status().map(|s| s.success()).unwrap_or(false);
+        }
         std::process::Command::new("kill")
             .args([sig, &pid.to_string()])
             .stderr(std::process::Stdio::null())

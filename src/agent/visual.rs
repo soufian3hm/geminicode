@@ -95,17 +95,19 @@ pub async fn capture_desktop_app(state: &Arc<AppState>, workspace: &Path, cmd: &
         .join(format!("desktop_{}.png", uuid::Uuid::new_v4().simple()));
     let _ = std::fs::create_dir_all(shot.parent()?);
 
-    let mut child = Command::new("sh")
-        .args(["-c", cmd])
+    let (sh, flag) = if cfg!(windows) { ("cmd", "/C") } else { ("sh", "-c") };
+    let mut command = Command::new(sh);
+    command
+        .args([flag, cmd])
         .current_dir(workspace)
         .env("PATH", crate::agent::runner::enriched_env_path())
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
-        .kill_on_drop(true)
-        .process_group(0)
-        .spawn()
-        .ok()?;
+        .kill_on_drop(true);
+    #[cfg(unix)]
+    command.process_group(0);
+    let mut child = command.spawn().ok()?;
     let pid = child.id();
 
     // Compiling (cargo/swift) can take a while before the window shows: wait up to 3 min for it,
@@ -132,7 +134,10 @@ pub async fn capture_desktop_app(state: &Arc<AppState>, workspace: &Path, cmd: &
         let _ = Command::new("screencapture").args(["-x", "-o"]).arg(&shot).status().await;
     }
     if let Some(p) = pid {
+        #[cfg(unix)]
         let _ = std::process::Command::new("kill").args(["-TERM", &format!("-{p}")]).status();
+        #[cfg(windows)]
+        let _ = std::process::Command::new("taskkill").args(["/T", "/F", "/PID", &p.to_string()]).status();
     }
     let _ = tokio::time::timeout(Duration::from_secs(3), child.wait()).await;
     let _ = child.start_kill();

@@ -40,9 +40,12 @@ Download the latest build from [Releases](https://github.com/soufian3hm/geminico
 |---|---|
 | macOS, Apple Silicon | `GeminiCode-<version>-macos-apple-silicon.dmg` |
 | macOS, Intel | `GeminiCode-<version>-macos-intel.dmg` |
-| Windows 10/11 (x64) | `GeminiCode-<version>-windows-x64.zip` |
+| Windows 10/11 (x64) | `GeminiCode-<version>-windows-x64-setup.exe` (installer) or `…-windows-x64.zip` (portable) |
 
-**Requirements:** Google Chrome and a Google account with Gemini access.
+**Everything is included.** You only need a Google account with Gemini access:
+
+- **Browser:** if Chrome, Edge or Brave isn't installed, GeminiCode downloads its own private browser (Google's official *Chrome for Testing*). The Windows installer does this during setup; on macOS it happens on first launch. To fetch it ahead of time, run `GeminiCode --install-browser`.
+- **WebView2 (Windows):** the installer adds Microsoft's WebView2 runtime if it's missing.
 
 > The macOS build is ad-hoc signed, not notarized. The first time, right-click **GeminiCode.app** and choose **Open**, or run `xattr -dr com.apple.quarantine /Applications/GeminiCode.app`.
 

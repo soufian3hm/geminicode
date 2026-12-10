@@ -1,3 +1,6 @@
+// No console window behind the app on Windows release builds.
+#![cfg_attr(all(not(debug_assertions), target_os = "windows"), windows_subsystem = "windows")]
+
 use anyhow::Result;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -22,6 +25,17 @@ fn main() -> Result<()> {
         )
         .init();
 
+    // Used by the Windows installer (and available to anyone): fetch the built-in browser, then exit.
+    if std::env::args().any(|a| a == "--install-browser") {
+        let rt = tokio::runtime::Runtime::new()?;
+        return rt.block_on(async {
+            if geminicode::browser::cdp::TrustedChromeEngine::find_chrome_binary().is_some() {
+                println!("A Chromium browser is already available.");
+                return Ok(());
+            }
+            geminicode::browser::bundled::install(|m| println!("{m}")).await.map(|_| ())
+        });
+    }
     let headless_only = std::env::args().any(|a| a == "--headless-server");
     let data_dir = resolve_data_dir();
     std::fs::create_dir_all(&data_dir)?;

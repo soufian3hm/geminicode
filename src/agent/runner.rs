@@ -196,6 +196,10 @@ fn kill_process_tree(pid: u32) {
     }
     #[cfg(windows)]
     {
+        let _ = std::process::Command::new("taskkill").args(["/T", "/F", "/PID", &pid.to_string()]).status();
+    }
+    #[cfg(windows)]
+    {
         let _ = std::process::Command::new("taskkill")
             .args(["/PID", &pid.to_string(), "/T", "/F"])
             .status();

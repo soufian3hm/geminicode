@@ -209,7 +209,7 @@ impl TrustedChromeEngine {
                 return Some(p.to_path_buf());
             }
         }
-        None
+        crate::browser::bundled::installed()
     }
 
     /// Launches genuine Google Chrome WITHOUT `--enable-automation` or WebDriver flags,
@@ -230,11 +230,13 @@ impl TrustedChromeEngine {
 
     async fn spawn_chrome_locked(&self, visible: bool) -> Result<()> {
         std::fs::create_dir_all(&self.profile_dir)?;
-        let chrome_bin = Self::find_chrome_binary().ok_or_else(|| {
-            anyhow!(
-                "Google Chrome binary not found. Install Google Chrome or set GEMINICODE_CHROME_PATH."
-            )
-        })?;
+        let chrome_bin = match Self::find_chrome_binary() {
+            Some(p) => p,
+            // No Chrome on this machine: install GeminiCode's own browser once.
+            None => crate::browser::bundled::install(|m| tracing::info!("{m}"))
+                .await
+                .map_err(|e| anyhow!("No Chrome found and the built-in browser could not be installed: {e}"))?,
+        };
 
         let mut cmd = Command::new(&chrome_bin);
         if !visible {

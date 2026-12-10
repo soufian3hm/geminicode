@@ -235,6 +235,12 @@ pub async fn execute(workspace: &Path, tool: &str, args: &Value) -> Result<Strin
         }
         "free_port" => {
             let port = args.get("port").and_then(|v| v.as_u64()).ok_or_else(|| anyhow!("Missing 'port'"))?;
+            if cfg!(windows) {
+                let me = std::process::id();
+                let ps = format!("$p = (Get-NetTCPConnection -LocalPort {port} -State Listen -ErrorAction SilentlyContinue).OwningProcess | Sort-Object -Unique | Where-Object {{ $_ -ne {me} }}; if ($p) {{ $p | ForEach-Object {{ Stop-Process -Id $_ -Force }}; 'Freed port {port} (killed ' + ($p -join ', ') + ')' }} else {{ 'Port {port} is already free' }}");
+                let out = tokio::process::Command::new("powershell").args(["-NoProfile", "-Command", &ps]).output().await?;
+                return Ok(String::from_utf8_lossy(&out.stdout).trim().to_string());
+            }
             let out = tokio::process::Command::new("lsof").args(["-ti", &format!("tcp:{port}"), "-sTCP:LISTEN"]).output().await?;
             let pids: Vec<String> = String::from_utf8_lossy(&out.stdout).split_whitespace().map(String::from).collect();
             if pids.is_empty() {
