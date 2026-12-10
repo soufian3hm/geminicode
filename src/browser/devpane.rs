@@ -832,6 +832,20 @@ mod tests {
 /// Opens the running app and reads the page: returns the error text if the screen shows a failure
 /// (5xx/4xx API errors, framework error overlays, blank page). Deterministic, no model involved.
 pub async fn page_problems(state: &Arc<AppState>, url: &str) -> Option<String> {
+    // Backends (API servers, databases) often come up seconds after the frontend dev server:
+    // only report problems that are still there after several reloads.
+    let mut last = None;
+    for attempt in 0..5u64 {
+        last = page_problems_once(state, url).await;
+        if last.is_none() {
+            return None;
+        }
+        tokio::time::sleep(Duration::from_secs(2 + attempt * 2)).await;
+    }
+    last
+}
+
+async fn page_problems_once(state: &Arc<AppState>, url: &str) -> Option<String> {
     navigate(state, url).await.ok()?;
     tokio::time::sleep(Duration::from_millis(3500)).await;
     let v = eval(
