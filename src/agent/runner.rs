@@ -463,7 +463,14 @@ pub fn detect_workspace_plan(workspace: &Path) -> ProjectBuildPlan {
         };
 
         let test_cmd = if has_script("test") && !script_val("test").contains("no test specified") {
-            Some(format!("{pm} test -- --watchAll=false"))
+            // Only Jest understands --watchAll; Vitest/Mocha/node:test reject it. CI=1 (set for every
+            // command) already makes Jest and Vitest run once and exit.
+            let t = script_val("test");
+            if t.contains("jest") && !t.contains("--watchAll") {
+                Some(format!("{pm} test -- --watchAll=false"))
+            } else {
+                Some(format!("{pm} test"))
+            }
         } else {
             None
         };
@@ -1057,8 +1064,9 @@ pub async fn verify_project_end_to_end(
         }
     }
 
-    // 4. Unit tests (for non-server or fast test suites)
-    if plan.serve_cmd_template.is_none() {
+    // 4. Unit tests: always, when the project has a test script (web apps too; a build that passes
+    //    with failing tests is not done). CI=1 keeps watch-mode runners from hanging.
+    {
         if let Some(ref tcmd) = plan.test_cmd {
             let tres = run_logged_command(Some(state), Some(chat_id), workspace, tcmd, 180).await?;
             if !tres.success {

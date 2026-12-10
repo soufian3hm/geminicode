@@ -1138,7 +1138,9 @@ impl GeminiBrowserController {
         state.emit_accounts_updated().await;
 
         let auto_fallback = state.config.read().await.auto_fallback_on_rate_limit;
-        if auto_fallback {
+        // Never leave Auto mid-chat; wait out the limit (or rotate accounts) instead.
+        let on_auto = limited_model == "auto" || state.config.read().await.active_model_id == "auto";
+        if auto_fallback && !on_auto {
             if let Some(fallback) = state.choose_fallback_model(limited_model).await {
                 let _ = self.events_tx.send(UiEvent::RateLimitNotice {
                     chat_id: chat_id.to_string(),

@@ -209,7 +209,7 @@ Current `{file}` (line numbers added for reference only, don't include them):
 Modules it imports, exactly as they are on disk now:
 {deps}
 
-Fix the ROOT CAUSE with correct types (no `any`, no `@ts-ignore`/`@ts-expect-error`, no `#[allow]`, no deleting features to silence errors). Reply with the COMPLETE corrected file in ONE fenced code block with `### {file}` right above it."#,
+Fix the ROOT CAUSE with correct types (no `any`, no `@ts-ignore`/`@ts-expect-error`, no `#[allow]`, no deleting features to silence errors). Tests are the specification: never rename, remove or change the signature of a function, export or route that a test file uses; fix the implementation so the tests pass (change a test only if it contradicts the user's request). Reply with the COMPLETE corrected file in ONE fenced code block with `### {file}` right above it."#,
         errs = errors.iter().take(60).map(|e| format!("- {e}")).collect::<Vec<_>>().join("\n"),
         numbered = numbered(&body),
         deps = if deps.is_empty() { "(none)".into() } else { deps },

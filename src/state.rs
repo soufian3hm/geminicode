@@ -457,7 +457,9 @@ impl AppState {
         if let Ok(pinned) = PINNED_ACCOUNT.try_with(|a| a.clone()) {
             if pinned != cfg.active_account_id {
                 if let Ok(Some(acct)) = self.db.get_account(&pinned) {
-                    return (acct.active_model_id.clone(), ThinkingLevel::from_str_loose(&acct.thinking_level));
+                    // workers on another account follow the chat's Auto choice
+                    let model = if cfg.active_model_id == "auto" { "auto".to_string() } else { acct.active_model_id.clone() };
+                    return (model, ThinkingLevel::from_str_loose(&acct.thinking_level));
                 }
             }
         }
@@ -606,7 +608,11 @@ impl AppState {
         {
             let mut cfg = self.config.write().await;
             cfg.active_account_id = target.id.clone();
-            cfg.active_model_id = target.active_model_id.clone();
+            // Auto is chosen for the whole chat: switching accounts never moves it to a fixed model
+            // (Gemini answers "I encountered an error…" far more often on mid-chat model changes).
+            if cfg.active_model_id != "auto" {
+                cfg.active_model_id = target.active_model_id.clone();
+            }
             cfg.thinking_level = ThinkingLevel::from_str_loose(&target.thinking_level);
         }
 

@@ -1544,7 +1544,7 @@ Full output:
 Files currently in the project:
 {live_map}
 
-Fix the ROOT CAUSE (never hide, suppress or remove error overlays/portals/console output to make the error disappear) and provide the complete updated file(s). Keep every dependency on its latest version. Place `### relative/path.ext` right above each fenced code block so I can save and re-test immediately."#,
+Fix the ROOT CAUSE (never hide, suppress or remove error overlays/portals/console output to make the error disappear) and provide the complete updated file(s). Keep every dependency on its latest version. Tests are the specification: never rename, remove or change the signature of a function, export or route that a test file uses; fix the implementation so the tests pass (change a test only if it contradicts the user's request). Place `### relative/path.ext` right above each fenced code block so I can save and re-test immediately."#,
             r = round + 1,
             ws = project_dir.display(),
             excerpt = excerpt_block,
