@@ -828,3 +828,39 @@ mod tests {
         assert_eq!(percent_encode_segment("my file.html"), "my%20file.html");
     }
 }
+
+/// Opens the running app and reads the page: returns the error text if the screen shows a failure
+/// (5xx/4xx API errors, framework error overlays, blank page). Deterministic, no model involved.
+pub async fn page_problems(state: &Arc<AppState>, url: &str) -> Option<String> {
+    navigate(state, url).await.ok()?;
+    tokio::time::sleep(Duration::from_millis(3500)).await;
+    let v = eval(
+        state,
+        r#"(() => {
+  const t = (document.body ? document.body.innerText : '') || '';
+  const overlay = document.querySelector('vite-error-overlay, nextjs-portal, #webpack-dev-server-client-overlay');
+  const logs = (window.__gc && window.__gc.network) ? window.__gc.network('').filter(e => Number(e.status) >= 500 || e.status === 0 && e.error) : [];
+  return JSON.stringify({ text: t.slice(0, 20000), overlay: !!overlay, failed: logs.map(e => `${e.status} ${e.method} ${e.url}`).slice(0, 10) });
+})()"#,
+    )
+    .await
+    .ok()?;
+    let j: Value = serde_json::from_str(v.as_str()?).ok()?;
+    let text = j["text"].as_str().unwrap_or("");
+    let mut found: Vec<String> = Vec::new();
+    if j["overlay"].as_bool() == Some(true) {
+        found.push("A framework error overlay is covering the page".into());
+    }
+    if text.trim().len() < 20 {
+        found.push("The page is blank (no visible text)".into());
+    }
+    let re = regex::Regex::new(r"(?i)(request failed[^\n]{0,60}|status (5\d\d|404)|internal server error|cannot (get|post) /[^\n]{0,60}|econnrefused[^\n]{0,60}|failed to fetch|unhandled runtime error|application error[^\n]{0,60}|something went wrong[^\n]{0,60})").ok()?;
+    for m in re.find_iter(text).take(5) {
+        found.push(format!("Page shows: \"{}\"", m.as_str().trim()));
+    }
+    for f in j["failed"].as_array().into_iter().flatten().filter_map(|x| x.as_str()) {
+        found.push(format!("Request failed: {f}"));
+    }
+    found.dedup();
+    (!found.is_empty()).then(|| found.join("\n"))
+}

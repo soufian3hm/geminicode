@@ -84,10 +84,71 @@ pub fn parse_tool_calls(markdown: &str) -> Vec<ToolCall> {
             let raw_json = json_match.as_str().trim();
             if let Ok(parsed) = serde_json::from_str::<ToolCall>(raw_json) {
                 calls.push(parsed);
+            } else if let Ok(parsed) = serde_json::from_str::<ToolCall>(&escape_stray_quotes(raw_json)) {
+                calls.push(parsed);
+            } else {
+                // Never drop a call silently: the model must learn its edit did not happen.
+                let err = serde_json::from_str::<serde_json::Value>(raw_json).err().map(|e| e.to_string()).unwrap_or_default();
+                let tool = Regex::new(r#""tool"\s*:\s*"([\w-]+)""#).ok()
+                    .and_then(|r| r.captures(raw_json).map(|c| c[1].to_string()))
+                    .unwrap_or_else(|| "unknown".into());
+                calls.push(ToolCall {
+                    tool: "__invalid_tool_call".into(),
+                    args: serde_json::json!({ "tool": tool, "error": err }),
+                });
             }
         }
     }
     calls
+}
+
+/// Gemini often writes code with raw `"` inside JSON strings. A quote inside a string that is not
+/// followed by `,` `:` `}` `]` (after spaces) cannot be the closing quote, so escape it.
+pub fn escape_stray_quotes(s: &str) -> String {
+    let chars: Vec<char> = s.chars().collect();
+    let mut out = String::with_capacity(s.len() + 16);
+    let mut in_str = false;
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
+        if in_str && c == '\\' {
+            out.push(c);
+            if let Some(n) = chars.get(i + 1) {
+                out.push(*n);
+            }
+            i += 2;
+            continue;
+        }
+        if c == '"' {
+            if !in_str {
+                in_str = true;
+            } else {
+                let next = chars[i + 1..].iter().find(|x| !x.is_whitespace());
+                if matches!(next, None | Some(',') | Some(':') | Some('}') | Some(']')) {
+                    in_str = false;
+                } else {
+                    out.push('\\');
+                }
+            }
+        }
+        out.push(c);
+        i += 1;
+    }
+    out
+}
+
+#[cfg(test)]
+mod parse_tests {
+    #[test]
+    fn repairs_unescaped_quotes_and_reports_broken_calls() {
+        let md = "<tool_call>\n{\"tool\": \"edit_file\", \"args\": {\"path\": \"a.ts\", \"new_text\": \"typeof e === \"object\" && x\"}}\n</tool_call>";
+        let c = super::parse_tool_calls(md);
+        assert_eq!(c[0].tool, "edit_file");
+        assert_eq!(c[0].args["new_text"], "typeof e === \"object\" && x");
+        let bad = super::parse_tool_calls("<tool_call>{\"tool\": \"write_file\", \"args\": {oops}}</tool_call>");
+        assert_eq!(bad[0].tool, "__invalid_tool_call");
+        assert_eq!(bad[0].args["tool"], "write_file");
+    }
 }
 
 fn extract_attachment_paths(attachments_json: Option<&str>) -> Vec<String> {
@@ -138,7 +199,7 @@ fn build_clean_branch_prompt(
 }
 
 /// Persists a completed Gemini turn response and runs any subsequent OpenCode ReAct tool steps.
-async fn persist_and_continue_react(
+pub(crate) async fn persist_and_continue_react(
     state: Arc<AppState>,
     chat_id: &str,
     first_stream_id: String,
@@ -393,7 +454,10 @@ async fn persist_and_continue_react(
                 diff: output.diff.clone(),
             });
 
-            if !output.success {
+            // a command that ran but exited non-zero is a failure the agent still has to fix
+            let nonzero_exit = output.tool == "run_command"
+                && output.output.trim_start().strip_prefix("Exit code: ").map_or(false, |r| !r.starts_with('0'));
+            if !output.success || nonzero_exit {
                 last_step_failed = true;
             }
             results_payload.push_str(&format!(

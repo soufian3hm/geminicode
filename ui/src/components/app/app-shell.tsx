@@ -13,6 +13,7 @@ import { Composer } from "./composer";
 import { BrowserPane } from "./browser-pane";
 import { SettingsDialog } from "./settings-dialog";
 import { CommandPalette } from "./command-palette";
+import { ResizeHandle, usePersistedWidth } from "./resize-handle";
 
 const spring = { type: "spring", stiffness: 380, damping: 38 } as const;
 
@@ -31,6 +32,9 @@ function Shell() {
   const [mobileNav, setMobileNav] = React.useState(false);
   const [settings, setSettings] = React.useState(false);
   const [palette, setPalette] = React.useState(false);
+  const [dragging, setDragging] = React.useState(false);
+  const [sideW, setSideW, resetSideW] = usePersistedWidth("gc.sidebarW", 264, 220, () => Math.min(420, window.innerWidth * 0.32));
+  const [paneW, setPaneW, resetPaneW] = usePersistedWidth("gc.paneW", 560, 360, () => Math.max(360, window.innerWidth - (sidebarHidden ? 0 : sideW) - 480));
 
   // In the desktop app the pane follows the real browser (the agent can open it too).
   const paneOpen = dev.available ? !!dev.visible : localPane;
@@ -64,7 +68,9 @@ function Shell() {
     onOpenSettings: () => setSettings(true),
     onOpenPalette: () => setPalette(true),
   };
-  const covered = settings || palette || mobileNav;
+  const covered = settings || palette || mobileNav || dragging;
+  // no width springs while a divider is dragged: the panel must track the pointer 1:1
+  const widthTransition = dragging ? { duration: 0 } : spring;
 
   return (
     <div className="flex h-dvh overflow-hidden bg-background text-foreground">
@@ -74,14 +80,15 @@ function Shell() {
           <motion.aside
             key="sidebar"
             initial={{ width: 0, opacity: 0 }}
-            animate={{ width: 264, opacity: 1 }}
+            animate={{ width: sideW, opacity: 1 }}
             exit={{ width: 0, opacity: 0 }}
-            transition={spring}
-            className="hidden shrink-0 overflow-hidden border-r border-white/[0.06] lg:block"
+            transition={widthTransition}
+            className="relative hidden shrink-0 border-r border-white/[0.06] lg:block"
           >
-            <div className="h-full w-[264px]">
+            <div className="h-full overflow-hidden" style={{ width: sideW }}>
               <Sidebar {...sidebarProps} onCollapse={() => setSidebarHidden(true)} />
             </div>
+            <ResizeHandle side="right" width={sideW} onResize={setSideW} onReset={resetSideW} onDragChange={setDragging} label="Resize sidebar" />
           </motion.aside>
         )}
       </AnimatePresence>
@@ -134,8 +141,10 @@ function Shell() {
               animate={{ x: 0, opacity: 1 }}
               exit={{ x: 32, opacity: 0 }}
               transition={spring}
-              className="fixed inset-y-0 right-0 z-40 w-[min(520px,94vw)] border-l border-white/[0.06] shadow-[-30px_0_80px_-20px_rgb(0_0_0/0.7)] xl:static xl:z-auto xl:w-[clamp(420px,40vw,760px)] xl:shrink-0 xl:shadow-none"
+              style={{ ["--pane-w" as string]: `${paneW}px` }}
+              className="fixed inset-y-0 right-0 z-40 w-[min(520px,94vw)] border-l border-white/[0.06] shadow-[-30px_0_80px_-20px_rgb(0_0_0/0.7)] xl:relative xl:z-auto xl:w-[var(--pane-w)] xl:shrink-0 xl:shadow-none"
             >
+              <ResizeHandle side="left" width={paneW} onResize={setPaneW} onReset={resetPaneW} onDragChange={setDragging} label="Resize browser" className="hidden xl:block" />
               <BrowserPane onClose={() => setPane(false)} covered={covered} />
             </motion.aside>
           </>

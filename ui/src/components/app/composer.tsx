@@ -1,8 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { motion } from "motion/react";
-import { ArrowUp, Brain, ChevronDown, FolderOpen, ShieldCheck, Sparkles, Square } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
+import { ArrowUp, Brain, ChevronDown, FolderOpen, ShieldCheck, Sparkles, Square, Zap } from "lucide-react";
 import { shortPath, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import {
@@ -48,10 +48,45 @@ export function Composer() {
   }, [value]);
 
   const can = value.trim().length > 0;
+  const hyper = mode === "Build";
+  // bumps each time Hyper Build is switched on, to replay the ignition sweep
+  const [ignite, setIgnite] = React.useState(0);
+  const prevHyper = React.useRef(hyper);
+  React.useEffect(() => {
+    if (hyper && !prevHyper.current) setIgnite((n) => n + 1);
+    prevHyper.current = hyper;
+  }, [hyper]);
 
   return (
     <div className="mx-auto w-full max-w-[760px]">
-      <div className="rounded-xl border border-white/[0.09] bg-card shadow-[0_24px_60px_-24px_rgb(0_0_0/0.85),inset_0_1px_0_rgb(255_255_255/0.04)] transition-[border-color,box-shadow] focus-within:border-brand/40 focus-within:shadow-[0_24px_60px_-24px_rgb(0_0_0/0.85),0_0_0_4px_oklch(0.7_0.15_275/0.08),inset_0_1px_0_rgb(255_255_255/0.04)]">
+      <div
+        className={cn(
+          "relative rounded-xl border bg-card transition-[border-color] duration-300",
+          hyper ? "hyper-ring border-transparent" : "border-white/[0.09]",
+          hyper && busy && "is-running",
+        )}
+        data-hyper={hyper || undefined}
+      >
+      <AnimatePresence>
+        {ignite > 0 && hyper && (
+          <motion.span
+            key={ignite}
+            aria-hidden
+            initial={{ opacity: 0 }}
+            animate={{ opacity: [0, 1, 0] }}
+            transition={{ duration: 1.1, times: [0, 0.25, 1], ease: [0.22, 1, 0.36, 1] }}
+            className="pointer-events-none absolute inset-0 z-10 overflow-hidden rounded-xl"
+          >
+            <motion.span
+              initial={{ x: "-110%" }}
+              animate={{ x: "110%" }}
+              transition={{ duration: 1.05, ease: [0.22, 1, 0.36, 1] }}
+              className="absolute inset-y-0 left-0 w-full bg-[linear-gradient(100deg,transparent_20%,oklch(0.8_0.13_250/0.16)_45%,oklch(0.92_0.1_85/0.22)_50%,oklch(0.8_0.13_250/0.16)_55%,transparent_80%)]"
+            />
+          </motion.span>
+        )}
+      </AnimatePresence>
+      <div className="rounded-[inherit] bg-card shadow-[0_24px_60px_-24px_rgb(0_0_0/0.85),inset_0_1px_0_rgb(255_255_255/0.04)] transition-[border-color,box-shadow] focus-within:border-brand/40 focus-within:shadow-[0_24px_60px_-24px_rgb(0_0_0/0.85),0_0_0_4px_oklch(0.7_0.15_275/0.08),inset_0_1px_0_rgb(255_255_255/0.04)]">
         <textarea
           ref={ref}
           value={value}
@@ -89,7 +124,20 @@ export function Composer() {
                     className="absolute inset-0 rounded-md bg-white/[0.09] shadow-[inset_0_1px_0_rgb(255_255_255/0.06)]"
                   />
                 )}
-                <span className="relative">{m}</span>
+                <span className="relative flex items-center gap-1">
+                  {m === "Build" && (
+                    <motion.span
+                      key={m === mode ? `on-${ignite}` : "off"}
+                      initial={m === mode && ignite > 0 ? { scale: 0.4, rotate: -30, opacity: 0 } : false}
+                      animate={{ scale: 1, rotate: 0, opacity: 1 }}
+                      transition={{ type: "spring", stiffness: 520, damping: 18 }}
+                      className="grid"
+                    >
+                      <Zap className={cn("size-3", m === mode ? "fill-[oklch(0.88_0.13_85)] text-[oklch(0.88_0.13_85)]" : "text-faint")} />
+                    </motion.span>
+                  )}
+                  <span className={cn(m === "Build" && m === mode && "hyper-text font-semibold")}>{m === "Build" ? "Hyper Build" : m}</span>
+                </span>
               </button>
             ))}
           </div>
@@ -163,6 +211,7 @@ export function Composer() {
           </motion.button>
           )}
         </div>
+      </div>
       </div>
       <div className="mt-2 flex items-center gap-4 px-2 text-[11.5px] text-faint">
         <span className="flex items-center gap-1.5">

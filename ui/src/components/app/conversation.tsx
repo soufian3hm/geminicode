@@ -4,7 +4,7 @@ import * as React from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { AnimatePresence, motion } from "motion/react";
-import { Check, ChevronDown, Copy, FileCode2, Folder, Pencil, RotateCcw, ListTree, Square, TerminalSquare, TriangleAlert, Wrench } from "lucide-react";
+import { Check, ChevronDown, Copy, FileCode2, Folder, Pencil, RotateCcw, ListTree, Square, TerminalSquare, TriangleAlert, Wrench, Zap } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { Message } from "@/lib/api";
 import { type LiveTurn, useStore } from "@/lib/store";
@@ -274,6 +274,8 @@ export function LiveCard({ live, onStop }: { live: LiveTurn; onStop: () => void 
   const codeHeavy = (rawText.match(/```/g)?.length ?? 0) >= 2 || writing.length > 0;
   const text = codeHeavy ? "" : rawText;
   const currentFile = writing[writing.length - 1];
+  // Hyper Build runs (blueprint, file waves, verify, repair) report phases with file counts
+  const hyper = !!ph && (ph.filesTotal > 0 || /blueprint|synthesiz|repair|re-checking|debugging|verif/i.test(ph.title));
 
   return (
     <motion.div
@@ -282,13 +284,22 @@ export function LiveCard({ live, onStop }: { live: LiveTurn; onStop: () => void 
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: -4 }}
       transition={spring}
-      className="relative overflow-hidden rounded-xl border border-brand/25 bg-gradient-to-b from-brand/[0.07] to-transparent p-3.5"
+      className={cn(
+        "relative rounded-xl p-3.5",
+        hyper ? "hyper-ring is-running border border-transparent bg-card" : "overflow-hidden border border-brand/25 bg-gradient-to-b from-brand/[0.07] to-transparent",
+      )}
     >
       <div className="flex items-center gap-2.5 text-[13px]">
         <span className="relative flex size-2 shrink-0">
           <span className="absolute inline-flex size-full animate-ping rounded-full bg-brand opacity-60" />
           <span className="relative inline-flex size-2 rounded-full bg-brand" />
         </span>
+        {hyper && (
+          <span className="flex shrink-0 items-center gap-1 rounded-full border border-white/[0.08] bg-white/[0.03] px-1.5 py-0.5 text-[10.5px] font-semibold tracking-wide uppercase">
+            <Zap className="size-2.5 fill-[oklch(0.88_0.13_85)] text-[oklch(0.88_0.13_85)]" />
+            <span className="hyper-text">Hyper</span>
+          </span>
+        )}
         <span className="min-w-0 truncate font-medium">{ph?.title || (text ? "Writing" : "Thinking")}</span>
         {ph && ph.filesTotal > 0 && (
           <span className="shrink-0 text-faint tabular-nums">
@@ -303,7 +314,7 @@ export function LiveCard({ live, onStop }: { live: LiveTurn; onStop: () => void 
       {pct !== undefined && (
         <div className="mt-3 h-[3px] overflow-hidden rounded-full bg-white/[0.06]">
           <motion.div
-            className="h-full origin-left rounded-full bg-gradient-to-r from-[oklch(0.7_0.15_275)] to-[oklch(0.72_0.16_300)]"
+            className={cn("h-full origin-left rounded-full", hyper ? "hyper-bar" : "bg-gradient-to-r from-[oklch(0.7_0.15_275)] to-[oklch(0.72_0.16_300)]")}
             animate={{ scaleX: pct / 100 }}
             transition={{ type: "spring", stiffness: 120, damping: 24 }}
           />

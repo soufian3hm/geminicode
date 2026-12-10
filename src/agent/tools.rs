@@ -75,6 +75,11 @@ pub async fn execute_tool(
 ) -> ToolOutput {
     let res: Result<(String, Option<String>)> = async {
         match call.tool.as_str() {
+            "__invalid_tool_call" => Err(anyhow::anyhow!(
+                "Your `{}` tool call was NOT executed: its JSON is invalid ({}). Nothing changed. Resend it with every `\"` and newline inside strings escaped, or use apply_patch for code that contains many quotes.",
+                call.args["tool"].as_str().unwrap_or("?"),
+                call.args["error"].as_str().unwrap_or("parse error")
+            )),
             "read_file" => {
                 let path_str = call
                     .args

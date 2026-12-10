@@ -174,3 +174,83 @@
   &:hover, &[data-popup-open] { background: oklch(1 0 0 / 5%); color: var(--foreground); }
   &:focus-visible { outline: none; box-shadow: 0 0 0 2px oklch(0.68 0.15 275 / 60%); }
 }
+
+/* ───────── Hyper Build ───────── */
+@property --gc-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+@keyframes gc-spin {
+  to {
+    --gc-angle: 360deg;
+  }
+}
+@keyframes gc-breathe {
+  0%, 100% { opacity: 0.32; }
+  50% { opacity: 0.55; }
+}
+@keyframes gc-shimmer {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+/* a 1px light that travels around the border, plus a blurred copy as glow */
+.hyper-ring {
+  position: relative;
+  isolation: isolate;
+}
+.hyper-ring::before,
+.hyper-ring::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  pointer-events: none;
+  background: conic-gradient(
+    from var(--gc-angle),
+    transparent 0deg,
+    oklch(0.68 0.19 277) 40deg,
+    oklch(0.84 0.12 215) 95deg,
+    oklch(0.86 0.13 85) 130deg,
+    transparent 175deg,
+    transparent 360deg
+  );
+  animation: gc-spin 5.5s linear infinite;
+}
+.hyper-ring::before {
+  padding: 1px;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  z-index: 2;
+}
+.hyper-ring::after {
+  z-index: -1;
+  filter: blur(18px);
+  animation: gc-spin 5.5s linear infinite, gc-breathe 3.2s ease-in-out infinite;
+}
+.hyper-ring.is-running::before,
+.hyper-ring.is-running::after {
+  animation-duration: 1.6s, 1.4s;
+}
+.hyper-text {
+  background: linear-gradient(90deg, oklch(0.78 0.14 277), oklch(0.88 0.1 215), oklch(0.9 0.12 85), oklch(0.78 0.14 277));
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: gc-shimmer 3.5s linear infinite;
+}
+.hyper-bar {
+  background: linear-gradient(90deg, oklch(0.62 0.19 277), oklch(0.84 0.12 215), oklch(0.88 0.13 85), oklch(0.62 0.19 277));
+  background-size: 200% 100%;
+  animation: gc-shimmer 1.8s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .hyper-ring::before,
+  .hyper-ring::after,
+  .hyper-text,
+  .hyper-bar {
+    animation: none;
+  }
+}

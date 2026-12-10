@@ -1233,6 +1233,15 @@ Please write the complete implementation of `{missing_path}` inside a single fen
 
 /// Hard ceiling so a hopeless build can't burn the Gemini quota forever; the user can say "fix it" to continue.
 const MAX_FIX_ROUNDS: usize = 25;
+/// Full tool-using debugging passes per build, after one-shot fixes stop converging.
+const MAX_AGENT_REPAIRS: usize = 4;
+
+/// Rough size of a failure: failing tests if the runner reports them, else error lines.
+/// Failing-test count when a test runner reported one. Build errors are not comparable across
+/// rounds (fixing one package reveals the next package's errors), so they return None.
+pub fn error_count(diag: &str) -> Option<usize> {
+    regex::Regex::new(r"Tests?\s+(\d+)\s+failed").ok()?.captures(diag)?[1].parse().ok()
+}
 /// Screenshot-driven fix rounds per turn (visual judgement is fuzzier than compiler errors).
 const MAX_VISUAL_ROUNDS: usize = 3;
 
@@ -1331,6 +1340,9 @@ async fn verify_repair_and_report(job: VerifyJob) -> Result<()> {
     let mut repaired_files: Vec<String> = Vec::new();
     let mut fix_rounds = 0usize;
     let mut visual_rounds = 0usize;
+    let mut best_errors = usize::MAX;
+    let mut best_checkpoint: Option<String> = None;
+    let mut agent_repairs = 0usize;
     let mut last_signature = String::new();
     let mut repeats = 0usize;
     let mut round = 0usize;
@@ -1354,6 +1366,19 @@ async fn verify_repair_and_report(job: VerifyJob) -> Result<()> {
         let mut visual_shot: Option<PathBuf> = None;
 
         // Look at the result: web screenshot from the probe, or launch + capture a desktop GUI app.
+        // Always (no round limit): a page that shows an API error or crash overlay is not passing,
+        // whatever a screenshot judge says.
+        if outcome.passed && !state.is_stopped() {
+            if let Some(url) = outcome.preview_url.clone() {
+                if let Some(problems) = crate::browser::devpane::page_problems(&state, &url).await {
+                    outcome.passed = false;
+                    outcome.summary = "It runs, but the page shows errors".into();
+                    outcome.diagnostics = format!(
+                        "[LIVE PAGE CHECK at {url}]\n{problems}\n\nIf the page talks to an API/backend, make sure it actually starts with the dev command and its routes answer (check its terminal output with server_logs / run_command), and that the frontend proxy points at the right port."
+                    );
+                }
+            }
+        }
         if outcome.passed && visual_rounds < MAX_VISUAL_ROUNDS && !state.is_stopped() {
             let desktop_cmd = crate::agent::visual::desktop_launch_command(&project_dir);
             let mut shot = outcome
@@ -1503,6 +1528,72 @@ async fn verify_repair_and_report(job: VerifyJob) -> Result<()> {
         } else {
             String::new()
         };
+
+        // Keep the best state seen so far; undo a repair round that made things worse.
+        let errs_now = error_count(&outcome.diagnostics).unwrap_or(usize::MAX);
+        if errs_now == usize::MAX {
+            // a build/runtime failure: nothing comparable to roll back against
+        } else if errs_now < best_errors {
+            best_errors = errs_now;
+            let pd = project_dir.clone();
+            best_checkpoint = tokio::task::spawn_blocking(move || crate::agent::checkpoints::create(&pd, "Best state so far")).await.ok().and_then(|r| r.ok());
+        } else if errs_now > best_errors.saturating_add(2) {
+            if let Some(cp) = best_checkpoint.clone() {
+                let pd = project_dir.clone();
+                let _ = tokio::task::spawn_blocking(move || crate::agent::checkpoints::restore(&pd, &cp)).await;
+                let note = format!("Fix #{round_n} made things worse ({errs_now} problems vs {best_errors}); rolled back to the best state.", round_n = round);
+                let _ = state.db.add_message(&chat_id, "tool", &note, None, Some(&json!({"tool": "rollback", "success": true}).to_string()));
+                state.emit(UiEvent::ToolExecutionResult { chat_id: chat_id.clone(), step: round + 1, tool_name: "rollback".into(), success: true, output: note, diff: None });
+                round += 1;
+                fix_rounds += 1;
+                continue;
+            }
+        }
+
+        // One-shot whole-file fixes stopped converging: hand the problem to a real agent with tools
+        // (read, exact edits, run the failing command again) — the way a senior engineer debugs.
+        if (repeats >= 1 || round >= 2) && agent_repairs < MAX_AGENT_REPAIRS && !state.is_stopped() {
+            agent_repairs += 1;
+            state.emit(UiEvent::BuildPhase {
+                chat_id: chat_id.clone(),
+                phase: "repairing".into(),
+                title: format!("Debugging with tools (pass {agent_repairs})"),
+                detail: outcome.summary.clone(),
+                progress_pct: 92,
+                model_used: promoted_model.clone(),
+                workspace_dir: project_dir.display().to_string(),
+                files_done: written_files.len(),
+                files_total: written_files.len(),
+            });
+            let diag: String = outcome.diagnostics.chars().take(12000).collect();
+            let agent_prompt = format!(
+                "{preamble}The project in `{ws}` fails its check: {summary}\n\nOutput:\n```\n{diag}\n```\n\nDebug this like a senior engineer, using your tools:\n1. Read the failing tests and the code they exercise (read_file, grep_search) before changing anything.\n2. Make small exact edits (edit_file / apply_patch). Never rewrite whole files to fix one error, never change import paths to absolute /node_modules paths, never delete features or tests to make errors go away. Tests are the specification.\n3. After each fix, re-run the failing command with run_command and read the new output.\n4. Repeat until the command passes, then run the full check once more and call attempt_completion with what you verified.",
+                preamble = crate::agent::build_agent_preamble(&state, &project_dir),
+                ws = project_dir.display(),
+                summary = outcome.summary,
+            );
+            let sid = format!("subagent_{}", Uuid::new_v4());
+            match state.browser.send_prompt_with_auto_heal(&state, &chat_id, &sid, current_gemini_url.as_deref(), &agent_prompt, &[], "send").await {
+                Ok(first) => {
+                    if let Some(ref u) = first.gemini_url {
+                        if u.contains("gemini.google.com/") && u.contains("/app") {
+                            current_gemini_url = Some(u.clone());
+                        }
+                    }
+                    if let Err(e) = crate::agent::persist_and_continue_react(state.clone(), &chat_id, sid, first, current_gemini_url.clone()).await {
+                        if state.is_stopped() {
+                            return Err(e);
+                        }
+                        tracing::warn!("agent repair pass ended with error: {e:#}");
+                    }
+                }
+                Err(e) if state.is_stopped() => return Err(e),
+                Err(e) => tracing::warn!("agent repair could not start: {e:#}"),
+            }
+            round += 1;
+            fix_rounds += 1;
+            continue;
+        }
 
         let (rep_model, rep_think) = resolve_step_model(&state, true).await;
         state.emit(UiEvent::BuildPhase {
