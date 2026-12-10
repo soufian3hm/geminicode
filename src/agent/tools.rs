@@ -655,6 +655,7 @@ mod batch2_tests {
         ToolCall { tool: tool.into(), args }
     }
 
+    #[cfg(unix)] // the persistent shell wrapper is a POSIX sh script
     #[tokio::test]
     async fn persistent_shell_and_exact_edits() {
         let ws = tempfile::tempdir().unwrap();
