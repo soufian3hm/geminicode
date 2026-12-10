@@ -237,8 +237,60 @@
 
   const logsSince = (seq = 0) => logs.filter((l) => l.seq > seq);
 
+  // Network log: every fetch / XHR with method, status and timing (bodies of failures kept short).
+  const net = [];
+  const pushNet = (e) => {
+    net.push(e);
+    if (net.length > 300) net.shift();
+  };
+  const origFetch = window.fetch;
+  if (origFetch) {
+    window.fetch = async function (input, init) {
+      const t0 = performance.now();
+      const method = (init && init.method) || (input && input.method) || "GET";
+      const url = typeof input === "string" ? input : (input && input.url) || String(input);
+      try {
+        const res = await origFetch.apply(this, arguments);
+        const e = { kind: "fetch", method, url, status: res.status, ms: Math.round(performance.now() - t0) };
+        if (!res.ok) res.clone().text().then((b) => (e.body = b.slice(0, 500))).catch(() => {});
+        pushNet(e);
+        return res;
+      } catch (err) {
+        pushNet({ kind: "fetch", method, url, status: 0, error: String(err), ms: Math.round(performance.now() - t0) });
+        throw err;
+      }
+    };
+  }
+  const XO = XMLHttpRequest.prototype.open;
+  const XS = XMLHttpRequest.prototype.send;
+  XMLHttpRequest.prototype.open = function (m, u) {
+    this.__gcReq = { kind: "xhr", method: m, url: String(u) };
+    return XO.apply(this, arguments);
+  };
+  XMLHttpRequest.prototype.send = function () {
+    const r = this.__gcReq;
+    if (r) {
+      const t0 = performance.now();
+      this.addEventListener("loadend", () => {
+        r.status = this.status;
+        r.ms = Math.round(performance.now() - t0);
+        if (this.status >= 400 || this.status === 0) r.body = String(this.responseText || "").slice(0, 500);
+        pushNet(r);
+      });
+    }
+    return XS.apply(this, arguments);
+  };
+
   window.__gc = {
     version: 1,
+    network: (filter) => {
+      const f = (filter || "").toLowerCase();
+      const res = performance
+        .getEntriesByType("resource")
+        .filter((r) => r.initiatorType !== "fetch" && r.initiatorType !== "xmlhttprequest")
+        .map((r) => ({ kind: r.initiatorType, method: "GET", url: r.name, status: r.responseStatus || "", ms: Math.round(r.duration) }));
+      return [...res, ...net].filter((e) => !f || e.url.toLowerCase().includes(f) || String(e.status).startsWith(f));
+    },
     snapshot,
     click,
     type,

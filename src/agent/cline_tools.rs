@@ -7,6 +7,9 @@ use anyhow::{anyhow, bail, Context, Result};
 use std::path::{Path, PathBuf};
 
 pub const CLINE_TOOLS_DOC: &str = r#"- `apply_patch` (`{"patch": "*** Begin Patch\n*** Update File: src/a.ts\n@@ function foo\n-  old line\n+  new line\n*** Add File: src/b.ts\n+line 1\n*** Delete File: src/c.ts\n*** End Patch"}`): best for several edits or several files at once. Hunks: lines starting with ' ' (context), '-' (remove), '+' (add); `@@ text` optionally names a nearby line. Keep 2-3 context lines around each change. `*** Move to: new/path` after `*** Update File` renames.
+- Checkpoints: the project is snapshotted automatically at the start of every turn. `checkpoint_list` (`{}`), `checkpoint_diff` (`{"id": "latest"}` or a real id from checkpoint_list: files changed since), `checkpoint_restore` (`{"id": "a1b2c3d"}`: undo everything since; itself undoable), `checkpoint_create` (`{"label": "before refactor"}`).
+- `run_command` keeps a persistent shell: `cd` and `export` carry over to the next command (unless you pass `cwd`). `shell_reset` (`{}`) goes back to the project folder with a clean environment.
+- `edit_file` needs `old_text` to match exactly once; pass `"replace_all": true` to change every occurrence.
 - `skills` (`{"skill": "name"}`): loads a saved playbook (SKILL.md). Load one whenever its description matches the task, before starting.
 - `ask_question` (`{"question": "...", "options": ["A", "B"]}`): only when a decision truly blocks you; ends your turn so I can answer. Never ask what you can find out yourself.
 - `attempt_completion` (`{"result": "what changed and how it was verified"}`): when the task is done AND verified (build/tests/browser). Ends the turn."#;

@@ -9,7 +9,7 @@
 //! `embedded_ipc_Waiters` request map (request ids are UUIDs, so they never collide with the
 //! Gemini pane's requests).
 
-use anyhow::{anyhow, Result};
+use anyhow::{anyhow, Context, Result};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -23,6 +23,26 @@ use crate::state::{AppState, DesktopCommand};
 pub const DEV_PANE_INIT_JS: &str = include_str!("devpane.js");
 
 /// Page shown when the pane opens with nothing loaded yet.
+/// Agent tabs: (urls, active index). The native view shows the active one.
+static TABS: std::sync::Mutex<(Vec<String>, usize)> = std::sync::Mutex::new((Vec::new(), 0));
+
+fn mime_for(name: &str) -> &'static str {
+    match name.rsplit('.').next().unwrap_or("").to_ascii_lowercase().as_str() {
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "svg" => "image/svg+xml",
+        "pdf" => "application/pdf",
+        "csv" => "text/csv",
+        "txt" | "md" => "text/plain",
+        "json" => "application/json",
+        "zip" => "application/zip",
+        "mp4" => "video/mp4",
+        _ => "application/octet-stream",
+    }
+}
+
 pub const DEV_PANE_BLANK_URL: &str = "about:blank";
 
 const EVAL_TIMEOUT: Duration = Duration::from_secs(12);
@@ -446,6 +466,129 @@ pub async fn execute_browser_tool(
                     text
                 })
             }
+            "browser_network" => {
+                let filter = serde_json::to_string(&str_arg(args, "filter").unwrap_or_default())?;
+                let v = eval(state, &format!("window.__gc.network ? window.__gc.network({filter}) : null")).await?;
+                let Some(items) = v.as_array() else {
+                    return Ok("Network log unavailable on this page; reload it with browser_reload".into());
+                };
+                if items.is_empty() {
+                    return Ok("No matching requests since this page loaded".into());
+                }
+                let mut lines: Vec<String> = items
+                    .iter()
+                    .map(|e| {
+                        let mut l = format!(
+                            "{} {} {} {}ms {}",
+                            e["status"].as_u64().map(|n| n.to_string()).unwrap_or_else(|| e["status"].as_str().unwrap_or("-").to_string()),
+                            e["method"].as_str().unwrap_or("GET"),
+                            e["kind"].as_str().unwrap_or(""),
+                            e["ms"],
+                            e["url"].as_str().unwrap_or("")
+                        );
+                        if let Some(err) = e["error"].as_str() {
+                            l.push_str(&format!("  error: {err}"));
+                        }
+                        if let Some(b) = e["body"].as_str().filter(|b| !b.is_empty()) {
+                            l.push_str(&format!("\n    body: {}", b.replace('\n', " ")));
+                        }
+                        l
+                    })
+                    .collect();
+                let n = lines.len();
+                if n > 150 {
+                    lines.drain(..n - 150);
+                }
+                Ok(format!("{n} request(s), newest last:\n{}", lines.join("\n")))
+            }
+            "browser_upload" => {
+                // puts workspace files into an <input type=file>, as if the user picked them
+                let sel = serde_json::to_string(&str_arg(args, "selector").unwrap_or("input[type=file]"))?;
+                let paths: Vec<String> = match args.get("paths").and_then(|v| v.as_array()) {
+                    Some(a) => a.iter().filter_map(|x| x.as_str().map(String::from)).collect(),
+                    None => vec![str_arg(args, "path").ok_or_else(|| anyhow!("Missing 'path' or 'paths'"))?.to_string()],
+                };
+                let mut files = Vec::new();
+                for p in &paths {
+                    let full = crate::agent::tools::resolve_sandboxed_path(workspace, p)?;
+                    let bytes = std::fs::read(&full).with_context(|| format!("cannot read {p}"))?;
+                    if bytes.len() > 25 * 1024 * 1024 {
+                        return Err(anyhow!("{p} is larger than 25 MB"));
+                    }
+                    use base64::Engine;
+                    let name = full.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| p.clone());
+                    let mime = mime_for(&name);
+                    files.push(json!({"name": name, "type": mime, "b64": base64::engine::general_purpose::STANDARD.encode(&bytes)}));
+                }
+                let files_js = serde_json::to_string(&files)?;
+                act_then_snapshot(state, &format!(r#"(() => {{
+  const input = document.querySelector({sel});
+  if (!input) return 'No file input matches the selector';
+  const dt = new DataTransfer();
+  for (const f of {files_js}) {{
+    const bin = atob(f.b64); const u8 = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    dt.items.add(new File([u8], f.name, {{ type: f.type }}));
+  }}
+  input.files = dt.files;
+  input.dispatchEvent(new Event('input', {{ bubbles: true }}));
+  input.dispatchEvent(new Event('change', {{ bubbles: true }}));
+  return `Attached ${{dt.files.length}} file(s): ${{[...dt.files].map(f => f.name).join(', ')}}`;
+}})()"#)).await
+            }
+            "browser_tabs" => {
+                // Tabs share the one browser view: switching saves the current page and opens the other.
+                let action = str_arg(args, "action").unwrap_or("list");
+                let cur_url = state.dev_pane_status().url;
+                let (list, goto) = {
+                let mut tabs = TABS.lock().map_err(|_| anyhow!("tabs lock"))?;
+                if tabs.0.is_empty() {
+                    tabs.0.push(cur_url.clone());
+                }
+                let active = tabs.1.min(tabs.0.len() - 1);
+                tabs.0[active] = cur_url.clone();
+                let goto: Option<String> = match action {
+                    "new" => {
+                        let raw = str_arg(args, "url").unwrap_or("about:blank");
+                        let url = if raw == "about:blank" { raw.to_string() } else { normalize_url(state, workspace, raw)? };
+                        tabs.0.push(url.clone());
+                        tabs.1 = tabs.0.len() - 1;
+                        Some(url)
+                    }
+                    "switch" | "close" => {
+                        let i = args.get("index").and_then(|v| v.as_u64()).ok_or_else(|| anyhow!("Missing 'index' (see browser_tabs list)"))? as usize;
+                        if i >= tabs.0.len() {
+                            return Err(anyhow!("No tab {i}; there are {}", tabs.0.len()));
+                        }
+                        if action == "switch" {
+                            tabs.1 = i;
+                            Some(tabs.0[i].clone())
+                        } else {
+                            tabs.0.remove(i);
+                            if tabs.0.is_empty() {
+                                tabs.0.push("about:blank".into());
+                            }
+                            let was_active = i == active;
+                            if i < active || tabs.1 >= tabs.0.len() {
+                                tabs.1 = tabs.1.saturating_sub(1);
+                            }
+                            was_active.then(|| tabs.0[tabs.1].clone())
+                        }
+                    }
+                    "list" => None,
+                    other => return Err(anyhow!("Unknown action '{other}': use list, new, switch or close")),
+                };
+                let list = tabs.0.iter().enumerate().map(|(i, u)| format!("{}{i}: {u}", if i == tabs.1 { "* " } else { "  " })).collect::<Vec<_>>().join("\n");
+                (list, goto)
+                };
+                match goto {
+                    Some(u) => {
+                        let _ = navigate(state, &u).await;
+                        Ok(format!("Tabs (* = active):\n{list}\n\n{}", snapshot_text(state).await?))
+                    }
+                    None => Ok(format!("Tabs (* = active):\n{list}")),
+                }
+            }
             "browser_extract" => {
                 // what: text | html | links | images | tables | forms | meta ; optional selector
                 let what = str_arg(args, "what").unwrap_or_else(|| "text".into());
@@ -609,6 +752,7 @@ pub async fn execute_browser_tool(
 pub const BROWSER_TOOLS_DOC: &str = r##"- In-app browser (a pane inside this app that I can see too). Use it for ANY website the user asks about (open sites, search, click, type, play videos, fill forms), and to check what you built, then fix what is wrong. When the user asks you to do something in a browser, do it here with these tools; never build an app or script for it:
   `browser_open` (`{"url": "http://localhost:3000"}` or a workspace file like `{"url": "index.html"}`) returns the page's text, interactive elements with refs like `[e3]`, and console errors
   `browser_snapshot`, `browser_click` (`{"ref": "e3"}` or `{"text": "Sign up"}` or `{"selector": "#submit"}`), `browser_type` (`{"ref": "e5", "text": "hello", "submit": true}`), `browser_press` (`{"key": "Enter"}`), `browser_scroll` (`{"dy": 800}`), `browser_back`, `browser_forward`, `browser_reload`
+  `browser_tabs` (`{"action": "list|new|switch|close", "url": "...", "index": 1}`) keeps several pages open; `browser_network` (`{"filter": "api"}` or `{"filter": "4"}` for 4xx) lists fetch/XHR/resource requests with status, timing and error bodies; `browser_upload` (`{"selector": "input[type=file]", "path": "assets/logo.png"}`) attaches project files to a file input
   `browser_extract` (`{"what": "text|html|links|images|tables|forms|meta", "selector": "main"}`) pulls content out of the page; `browser_remove` (`{"selector": ".cookie-banner"}`) deletes elements; `browser_hover` (`{"ref": "e3"}`); `browser_select` (`{"selector": "select#country", "value": "France"}`); `browser_wait` (`{"text": "Welcome"}` or `{"ms": 2000}`)
   `browser_media` (`{"action": "play|pause|mute|unmute|seek|speed|fullscreen|info", "value": 30}`) controls the main video/audio; `browser_copy` (`{"text": "..."}` or `{"selector": "pre"}`) and `browser_paste` (`{"selector": "textarea"}`, pastes the clipboard) use the real Mac clipboard; `browser_inject` (`{"code": "...", "type": "js|css"}`) adds a script or stylesheet to the page
   The user's logins in this browser are saved between sessions; if a page needs a sign-in, ask the user to sign in in the pane, then continue.

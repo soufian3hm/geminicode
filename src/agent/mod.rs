@@ -1,3 +1,4 @@
+pub mod checkpoints;
 pub mod cline_tools;
 pub mod power_tools;
 pub mod context;
@@ -154,6 +155,23 @@ async fn persist_and_continue_react(
     let mut turn_res = first_res;
     let mut stream_msg_id = first_stream_id;
 
+    // Every agent turn starts from a checkpoint, so it can be undone with checkpoint_restore.
+    {
+        let ws = cfg.workspace_dir.clone();
+        let label = format!("Before agent turn in chat {}", chat_id.chars().take(8).collect::<String>());
+        match tokio::task::spawn_blocking(move || crate::agent::checkpoints::create(&ws, &label)).await {
+            Ok(Ok(id)) => tracing::info!("checkpoint {id}"),
+            Ok(Err(e)) => tracing::warn!("checkpoint skipped: {e}"),
+            Err(_) => {}
+        }
+    }
+    let mut changed_files = false;
+    let mut verified = false;
+    let mut verify_nagged = false;
+    let mut last_step_failed = false;
+    let mut give_up_nudges = 0u32;
+    let mut gemini_error_retries = 0u32;
+    let mut last_sent_prompt = String::from("Continue with the task using your tools.");
     let mut loop_guard_step = 0u32;
     let mut fail_counts: std::collections::HashMap<String, u32> = std::collections::HashMap::new();
     for step in 1..=max_steps {
@@ -230,11 +248,53 @@ async fn persist_and_continue_react(
         let tool_calls = parse_tool_calls(&turn_res.markdown);
         loop_guard_step += 1;
         if tool_calls.is_empty() {
+            // Gemini sometimes answers a tool error with "I hit an error, want me to try something else?"
+            // instead of fixing it. Push back (twice at most) rather than ending the task there.
+            // Gemini's own transient failure ("I encountered an error doing what you asked…"):
+            // resend the same prompt instead of treating it as the answer.
+            if is_gemini_service_error(&turn_res.markdown) && gemini_error_retries < 3 && !state.is_stopped() {
+                gemini_error_retries += 1;
+                tracing::warn!("Gemini returned a service error; retry {gemini_error_retries}");
+                tokio::time::sleep(std::time::Duration::from_secs(2 * gemini_error_retries as u64)).await;
+                stream_msg_id = Uuid::new_v4().to_string();
+                turn_res = state
+                    .browser
+                    .send_prompt_with_auto_heal(&state, chat_id, &stream_msg_id, current_gemini_url.as_deref(), &last_sent_prompt, &[], "send")
+                    .await?;
+                continue;
+            }
+            if last_step_failed && give_up_nudges < 2 && !state.is_stopped() && step < max_steps {
+                give_up_nudges += 1;
+                last_step_failed = false;
+                stream_msg_id = Uuid::new_v4().to_string();
+                turn_res = state
+                    .browser
+                    .send_prompt_with_auto_heal(
+                        &state,
+                        chat_id,
+                        &stream_msg_id,
+                        current_gemini_url.as_deref(),
+                        "Don't stop here. The tool error above says exactly what to change: fix the call and continue with the remaining steps, using tool calls. Only stop to ask me if you are truly blocked by something only I can decide.",
+                        &[],
+                        "send",
+                    )
+                    .await?;
+                continue;
+            }
             break;
         }
+        last_step_failed = false;
+        gemini_error_retries = 0; // a real reply: the next failure gets fresh retries
         // ask_question / attempt_completion end the turn and hand the message to the user.
+        // Finishing after editing files without any build, test, run or browser check is refused once.
+        let wants_finish = tool_calls.iter().any(|c| c.tool == "attempt_completion");
+        let gate = wants_finish && changed_files && !verified && !verify_nagged;
+        if gate {
+            verify_nagged = true;
+        }
         if let Some(msg) = tool_calls
             .iter()
+            .filter(|_| !gate)
             .find_map(|c| crate::agent::cline_tools::loop_end_message(&c.tool, &c.args))
         {
             if !msg.is_empty() {
@@ -287,6 +347,16 @@ async fn persist_and_continue_react(
 
             // Loop detection: the same call failing again means the approach is wrong.
             let mut output = output;
+            if output.success {
+                match output.tool.as_str() {
+                    "write_file" | "edit_file" | "search_replace" | "multi_edit" | "apply_patch" | "checkpoint_restore" => {
+                        changed_files = true;
+                        verified = false;
+                    }
+                    t if t == "run_command" || t == "server_start" || t.starts_with("browser_") => verified = true,
+                    _ => {}
+                }
+            }
             if !output.success {
                 let sig = format!("{}:{}", call.tool, call.args);
                 let n = fail_counts.entry(sig).or_insert(0);
@@ -323,6 +393,9 @@ async fn persist_and_continue_react(
                 diff: output.diff.clone(),
             });
 
+            if !output.success {
+                last_step_failed = true;
+            }
             results_payload.push_str(&format!(
                 "<tool_result tool=\"{}\" success=\"{}\">\n{}\n</tool_result>\n\n",
                 output.tool, output.success, output.output
@@ -334,8 +407,9 @@ async fn persist_and_continue_react(
         }
 
         let next_prompt = format!(
-            "Local workspace tool execution results (step {step}/{max_steps}):\n\n{results_payload}\nContinue solving the task, or summarize the final result if complete."
+            "Local workspace tool execution results (step {step}/{max_steps}):\n\n{results_payload}\nContinue solving the task. If a tool failed, read its error, correct the call and keep going; do not stop to ask unless you are truly blocked. When everything is done and verified, call attempt_completion."
         );
+        last_sent_prompt = next_prompt.clone();
         stream_msg_id = Uuid::new_v4().to_string();
         turn_res = state
             .browser
@@ -790,5 +864,23 @@ And also list files:
         assert_eq!(calls[0].tool, "read_file");
         assert_eq!(calls[0].args["path"], "Cargo.toml");
         assert_eq!(calls[1].tool, "list_dir");
+    }
+}
+
+/// Gemini's generic failure replies, which are not real answers.
+pub fn is_gemini_service_error(reply: &str) -> bool {
+    let t = reply.trim().to_lowercase();
+    t.len() < 220
+        && ["i encountered an error doing what you asked", "something went wrong", "i'm having a hard time fulfilling your request", "an internal error has occurred", "i seem to be encountering an error"]
+            .iter()
+            .any(|p| t.contains(p))
+}
+
+#[cfg(test)]
+mod service_error_tests {
+    #[test]
+    fn detects_gemini_errors() {
+        assert!(super::is_gemini_service_error("I encountered an error doing what you asked. Could you try again?"));
+        assert!(!super::is_gemini_service_error("Done: the build passes."));
     }
 }

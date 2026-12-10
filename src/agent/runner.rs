@@ -1240,3 +1240,36 @@ pub async fn verify_project_end_to_end(
         offending_file_excerpt: None,
     })
 }
+
+/// Files that hold the agent shell's working directory and exported variables between commands.
+pub fn shell_state_files(workspace: &Path) -> (std::path::PathBuf, std::path::PathBuf) {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    workspace.hash(&mut h);
+    let dir = dirs::home_dir().unwrap_or_else(std::env::temp_dir).join(".geminicode/shell");
+    let _ = std::fs::create_dir_all(&dir);
+    let k = format!("{:016x}", h.finish());
+    (dir.join(format!("{k}.cwd")), dir.join(format!("{k}.env")))
+}
+
+/// Wraps a command so it starts where the previous one ended, with the variables it exported,
+/// and saves both afterwards. The directory never leaves the project. Unix shells only.
+pub fn persistent_wrap(workspace: &Path, cmd: &str) -> String {
+    if cfg!(windows) {
+        return cmd.to_string();
+    }
+    let (cwd_f, env_f) = shell_state_files(workspace);
+    // single-quote for sh: ' -> '\''
+    let q = |p: &Path| format!("'{}'", p.display().to_string().replace('\'', r"'\''"));
+    let canon = std::fs::canonicalize(workspace).unwrap_or_else(|_| workspace.to_path_buf());
+    // quoted words in a case pattern match literally; allow both spellings (/var vs /private/var)
+    let pats = [workspace, canon.as_path()]
+        .iter()
+        .map(|p| format!("{0}|{0}/*", q(p)))
+        .collect::<Vec<_>>()
+        .join("|");
+    let (cf, ef) = (q(&cwd_f), q(&env_f));
+    format!(
+        "__gc_d=$(cat {cf} 2>/dev/null); case \"$__gc_d\" in {pats}) cd \"$__gc_d\" 2>/dev/null;; esac; [ -f {ef} ] && . {ef} 2>/dev/null; \n{cmd}\n__gc_rc=$?; pwd > {cf}; export -p | grep -v -E '^(export |declare -x )?(PWD|OLDPWD|SHLVL|_|__gc_[a-z]+)=' > {ef}; exit $__gc_rc"
+    )
+}

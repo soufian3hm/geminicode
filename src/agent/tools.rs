@@ -158,6 +158,18 @@ pub async fn execute_tool(
                     .await
                     .with_context(|| format!("Failed to read {}", path_str))?;
 
+                let replace_all = call.args.get("replace_all").and_then(|v| v.as_bool()).unwrap_or(false);
+                let hits = if old_text.is_empty() { 0 } else { content.matches(old_text).count() };
+                if replace_all && hits > 0 {
+                    tokio::fs::write(&target, content.replace(old_text, new_text)).await?;
+                    let diff = build_unified_preview_diff(path_str, old_text, new_text);
+                    return Ok((format!("Replaced {hits} occurrence(s) in {path_str}"), Some(diff)));
+                }
+                if hits > 1 {
+                    return Err(anyhow!(
+                        "'old_text' appears {hits} times in {path_str}. Include more surrounding lines so it is unique, or pass \"replace_all\": true."
+                    ));
+                }
                 let pair = crate::agent::harvester::PatchPair {
                     find: old_text.to_string(),
                     replace: new_text.to_string(),
@@ -175,6 +187,29 @@ pub async fn execute_tool(
                 Ok((format!("Applied surgical edit to {}", path_str), Some(diff)))
             }
 
+            "attempt_completion" => Err(anyhow!(
+                "Not finished yet: you changed files but never verified them. Run the build or tests (run_command), or open the result with browser_open, fix anything that fails, then call attempt_completion again with what you verified."
+            )),
+            "checkpoint_list" => Ok((crate::agent::checkpoints::list(workspace, 20)?, None)),
+            "checkpoint_create" => {
+                let label = call.args.get("label").and_then(|v| v.as_str()).unwrap_or("Manual checkpoint");
+                Ok((format!("Checkpoint {} saved", crate::agent::checkpoints::create(workspace, label)?), None))
+            }
+            "checkpoint_restore" => {
+                let id = call.args.get("id").and_then(|v| v.as_str()).ok_or_else(|| anyhow!("Missing 'id' (see checkpoint_list)"))?;
+                Ok((crate::agent::checkpoints::restore(workspace, id.trim())?, None))
+            }
+            "checkpoint_diff" => {
+                let id = call.args.get("id").and_then(|v| v.as_str()).ok_or_else(|| anyhow!("Missing 'id'"))?;
+                let d = crate::agent::checkpoints::diff_since(workspace, id.trim())?;
+                Ok((if d.is_empty() { "No changes since that checkpoint".into() } else { d }, None))
+            }
+            "shell_reset" => {
+                let (c, e) = crate::agent::runner::shell_state_files(workspace);
+                let _ = std::fs::remove_file(c);
+                let _ = std::fs::remove_file(e);
+                Ok(("Shell reset: back in the project folder with a clean environment".into(), None))
+            }
             t if crate::agent::power_tools::is_power_tool(t) => {
                 Ok((crate::agent::power_tools::execute(workspace, t, &call.args).await?, None))
             }
@@ -403,15 +438,18 @@ pub async fn execute_tool(
                     .and_then(|v| v.as_u64())
                     .unwrap_or(120)
                     .clamp(5, 1800);
-                let cwd = match call.args.get("cwd").and_then(|v| v.as_str()).filter(|s| !s.trim().is_empty()) {
+                let explicit_cwd = call.args.get("cwd").and_then(|v| v.as_str()).filter(|s| !s.trim().is_empty());
+                let cwd = match explicit_cwd {
                     Some(sub) => resolve_sandboxed_path(workspace, sub)?,
                     None => workspace.to_path_buf(),
                 };
+                // Without an explicit cwd the shell is persistent: `cd` and `export` carry over.
+                let wrapped = if explicit_cwd.is_none() { crate::agent::runner::persistent_wrap(workspace, cmd_str) } else { cmd_str.to_string() };
                 let mut res = crate::agent::runner::run_logged_command(
                     None,
                     None,
                     &cwd,
-                    cmd_str,
+                    &wrapped,
                     timeout,
                 )
                 .await?;
@@ -601,5 +639,37 @@ mod tests {
         let esc_out = execute_tool(root, &escape_call, false).await;
         assert!(!esc_out.success);
         assert!(esc_out.output.contains("escapes workspace root"));
+    }
+}
+
+#[cfg(test)]
+mod batch2_tests {
+    use super::*;
+
+    fn call(tool: &str, args: Value) -> ToolCall {
+        ToolCall { tool: tool.into(), args }
+    }
+
+    #[tokio::test]
+    async fn persistent_shell_and_exact_edits() {
+        let ws = tempfile::tempdir().unwrap();
+        let p = ws.path();
+        std::fs::create_dir(p.join("sub dir")).unwrap();
+        let r = execute_tool(p, &call("run_command", serde_json::json!({"command": "cd 'sub dir' && export GC_X=42"})), true).await;
+        assert!(r.success, "{}", r.output);
+        let r = execute_tool(p, &call("run_command", serde_json::json!({"command": "pwd; echo v=$GC_X"})), true).await;
+        assert!(r.output.contains("sub dir") && r.output.contains("v=42"), "{}", r.output);
+        let r = execute_tool(p, &call("run_command", serde_json::json!({"command": "cd /tmp"})), true).await;
+        assert!(r.success);
+        let r = execute_tool(p, &call("run_command", serde_json::json!({"command": "pwd"})), true).await;
+        assert!(!r.output.contains("/tmp\n") || r.output.contains(&p.display().to_string()), "shell must not stay outside the project: {}", r.output);
+        execute_tool(p, &call("shell_reset", serde_json::json!({})), true).await;
+
+        std::fs::write(p.join("a.txt"), "x\ny\nx\n").unwrap();
+        let r = execute_tool(p, &call("edit_file", serde_json::json!({"path": "a.txt", "old_text": "x", "new_text": "z"})), true).await;
+        assert!(!r.success && r.output.contains("2 times"), "{}", r.output);
+        let r = execute_tool(p, &call("edit_file", serde_json::json!({"path": "a.txt", "old_text": "x", "new_text": "z", "replace_all": true})), true).await;
+        assert!(r.success, "{}", r.output);
+        assert_eq!(std::fs::read_to_string(p.join("a.txt")).unwrap(), "z\ny\nz\n");
     }
 }
